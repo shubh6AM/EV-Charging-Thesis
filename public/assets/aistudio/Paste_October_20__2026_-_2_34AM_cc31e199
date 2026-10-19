@@ -1,0 +1,1886 @@
+Build a highly realistic, interactive, browser-based EV Charging Capacity Allocation & Operations Simulation Dashboard.
+
+IMPORTANT:
+This is NOT a generic EV charging demo.
+
+This is an academic Operations Management / Operations Research simulation developed as part of an IIM Indore MBA thesis.
+
+The research topic is:
+
+"Capacity Allocation at Public EV Charging Stations:
+Balancing Commercial Fleet and Walk-in Demand"
+
+The simulation should model the operational decision of allocating limited EV charging capacity between:
+
+1. Commercial / Fleet EV users
+2. Walk-in / Retail EV users
+
+The simulation must be realistic enough to demonstrate how a real charging-station operator could make capacity-allocation decisions under uncertain demand.
+
+==================================================
+1. CORE DESIGN PHILOSOPHY
+==================================================
+
+Create the application as a professional enterprise-grade operations simulation.
+
+Visual benchmark:
+- McKinsey / BCG-style consulting dashboard
+- Modern EV charging control room
+- Real-world operations management software
+- Clean, minimal, data-rich
+- Professional enough to demonstrate to an IIM Indore faculty member
+- NOT a gaming interface
+- NOT a cartoon
+- NOT a futuristic neon cyberpunk dashboard
+
+The interface should feel like software used by:
+- EV charging network operators
+- Fleet managers
+- Energy companies
+- Petrol-pump operators
+- Operations managers
+
+Primary design language:
+- White dashboard background
+- Light grey panels
+- Dark charcoal text
+- Subtle borders
+- Green for healthy/available
+- Amber for warning/congestion
+- Red for critical/failed
+- Blue for informational/active states
+- Use color sparingly
+
+Avoid excessive gradients.
+
+Avoid excessive rounded cards.
+
+Avoid unnecessary animations.
+
+Use realistic shadows and subtle depth.
+
+==================================================
+2. LAPTOP-ONLY APPLICATION
+==================================================
+
+The simulation is designed ONLY for laptop/desktop screens.
+
+Do NOT optimize for mobile phones.
+
+At application startup:
+
+If viewport width is below approximately 1100px:
+
+Display a professional message:
+
+"Desktop / Laptop Required"
+
+"EV Charging Operations Simulator is optimized for laptop and desktop screens."
+
+"Please open this simulation on a larger screen for the complete operational interface."
+
+Do not display the main simulation dashboard on mobile.
+
+For laptop/desktop:
+- Use the full browser viewport
+- Responsive within desktop sizes
+- Optimize for 1366x768, 1440x900 and 1920x1080
+- Main dashboard should occupy the complete screen
+
+==================================================
+3. AUTHENTICATION / SIGN-IN
+==================================================
+
+Create a realistic Sign In page before the simulation.
+
+Design:
+
+Centered professional login panel.
+
+Logo / branding:
+
+"EV OPERATIONS LAB"
+
+Subtitle:
+
+"Charging Capacity Allocation Simulator"
+
+Additional text:
+
+"Academic Simulation | IIM Indore"
+
+Fields:
+
+Email
+Password
+
+Buttons:
+
+[ Sign In ]
+
+Below:
+
+"Demo Access"
+
+The demo account can use a local simulated authentication system.
+
+Do NOT require an actual backend authentication service unless necessary.
+
+For demonstration purposes:
+
+Email:
+demo@evoperations.in
+
+Password:
+demo123
+
+Also provide:
+
+"Remember me"
+
+"Forgot password?"
+
+The Forgot Password button can display a realistic informational modal rather than implementing a real email system.
+
+After successful login:
+
+Show a short loading transition:
+
+"Initializing Charging Station..."
+
+"Loading operational environment..."
+
+"Preparing simulation engine..."
+
+Then open the main dashboard.
+
+==================================================
+4. USER ACCOUNT
+==================================================
+
+Top-right corner should show:
+
+Shubham Pandey
+
+Researcher / Simulation User
+
+Dropdown:
+
+Profile
+Simulation Settings
+About Research
+Sign Out
+
+Sign Out must work.
+
+When Sign Out is clicked:
+
+Show confirmation:
+
+"Are you sure you want to sign out?"
+
+[Cancel]
+[Sign Out]
+
+After signing out, return to the login screen.
+
+==================================================
+5. FULL-SCREEN MODE
+==================================================
+
+The application should support a dedicated Full Screen Mode.
+
+Top-right button:
+
+[ Enter Full Screen ]
+
+When clicked:
+- Use browser Fullscreen API if available
+- Expand simulation to complete screen
+- Hide unnecessary browser-like UI inside the application
+
+When already in fullscreen:
+
+Button should become:
+
+[ Exit Full Screen ]
+
+IMPORTANT:
+
+When in full-screen mode, provide a clearly visible BACK button.
+
+Example:
+
+← Back to Dashboard
+
+The back button should NOT close the browser.
+
+It should return from:
+- Fullscreen simulation view
+- Map detail view
+- Scenario analysis view
+- Results view
+
+to the normal dashboard.
+
+Also provide:
+
+[ Exit Full Screen ]
+
+and
+
+[ Sign Out ]
+
+Do not trap the user inside fullscreen.
+
+==================================================
+6. MAIN APPLICATION STRUCTURE
+==================================================
+
+Create the following navigation:
+
+Dashboard
+Station Map
+Live Simulation
+Capacity Allocation
+Demand Analysis
+Scenario Lab
+Performance
+Research Notes
+
+Top navigation / header:
+
+EV OPERATIONS LAB
+
+"Public Charging Capacity Allocation Simulator"
+
+Case Study:
+"Sai Filling Station | Gola Gokaran Nath, Kheri, Uttar Pradesh"
+
+Status:
+
+● Simulation Online
+
+Top right:
+
+Current Simulation Time
+Simulation Day
+User
+Full Screen
+Sign Out
+
+==================================================
+7. SATELLITE MAP / REAL STATION PLOT
+==================================================
+
+CRITICAL REQUIREMENT:
+
+Use the uploaded Google Maps satellite image/reference of:
+
+"Bharat Petroleum Petrol Pump, SAI FILLING STATION"
+
+as the visual ground reference for the station plot.
+
+The uploaded satellite reference shows:
+- Bharat Petroleum petrol pump
+- SAI FILLING STATION
+- Main road / highway alignment
+- surrounding buildings
+- surrounding open land
+- actual site orientation
+
+Do NOT invent a completely different station layout.
+
+Preserve the approximate:
+- road orientation
+- petrol pump location
+- surrounding context
+- site geometry
+- access direction
+
+If Google Maps JavaScript API is available and configured:
+
+Use Google Maps Satellite view.
+
+If API access is unavailable:
+
+Use the supplied satellite image as the map background.
+
+The simulation must still work without an external API key.
+
+IMPORTANT:
+Do not claim that simulated measurements are actual surveyed measurements.
+
+Clearly label:
+
+"Satellite image used as spatial reference. Simulation layout and operational parameters are configurable assumptions unless verified through field measurement."
+
+==================================================
+8. STATION MAP VIEW
+==================================================
+
+Create a highly realistic top-down operational map.
+
+Base layer:
+Satellite imagery.
+
+Overlay:
+Operational infrastructure.
+
+Show:
+
+Petrol station area
+EV charging area
+Entry road
+Exit road
+Charging bays
+Queue area
+Parking/holding area
+Circulation lanes
+Fuel station area
+Station building
+Possible waiting area
+Optional retail/cafe area
+
+Do NOT permanently assume the number of actual chargers.
+
+Instead create configurable parameters.
+
+Example:
+
+Number of DC Fast Chargers:
+[ 2 ]
+
+Number of AC Chargers:
+[ 0 ]
+
+Charger power:
+[ 60 kW ]
+
+These should be editable in Simulation Settings.
+
+Clearly label these as:
+
+"Simulation Parameters"
+
+rather than actual field measurements.
+
+==================================================
+9. REALISTIC VEHICLES
+==================================================
+
+Use realistic vehicle representations.
+
+Vehicle categories:
+
+A. Fleet vehicles
+- Electric taxi
+- Delivery van
+- Commercial sedan
+- Electric 3-wheeler where applicable
+
+B. Retail vehicles
+- Private EV sedan
+- Electric SUV
+- Private hatchback
+
+Vehicles should look realistic from a top-down operational perspective.
+
+Avoid cartoon icons.
+
+Use:
+- realistic vehicle silhouettes
+- subtle shadows
+- appropriate proportions
+- different vehicle sizes
+
+Vehicles should animate naturally.
+
+Movement:
+- enter station
+- move toward queue
+- wait
+- approach charging bay
+- park
+- charge
+- leave charging bay
+- exit station
+
+==================================================
+10. REAL-TIME CHARGING ANIMATION
+==================================================
+
+When a vehicle is charging:
+
+Show:
+
+Vehicle ID
+User Type
+Battery %
+Power
+Charging duration
+Energy delivered
+Estimated completion
+
+Example:
+
+FLEET-024
+Fleet
+SOC: 31%
+Power: 58 kW
+Charging: 14 min
+Energy: 13.5 kWh
+
+Retail:
+
+RET-118
+Walk-in
+SOC: 42%
+Power: 52 kW
+Charging: 11 min
+Energy: 9.8 kWh
+
+Charging cable / connector should visually connect the vehicle to the charger.
+
+Show subtle charging indicator.
+
+==================================================
+11. LIVE OPERATIONS DASHBOARD
+==================================================
+
+Dashboard KPI cards:
+
+Total Chargers
+Available
+Occupied
+Reserved
+Faulted
+Queue Length
+Current Utilization
+Energy Delivered
+Fleet Sessions
+Retail Sessions
+
+Example layout:
+
+-----------------------------------------
+TOTAL CHARGERS | AVAILABLE | OCCUPIED
+     4          |     1     |     3
+-----------------------------------------
+
+-----------------------------------------
+QUEUE | UTILIZATION | ENERGY DELIVERED
+  2   |    67.5%    |     182 kWh
+-----------------------------------------
+
+These values must update dynamically.
+
+==================================================
+12. CENTRAL SIMULATION CLOCK
+==================================================
+
+Create a simulation clock.
+
+Example:
+
+Simulation Day 01
+
+07:00 AM
+
+Buttons:
+
+[ ▶ Start ]
+[ ⏸ Pause ]
+[ ⏩ Speed x2 ]
+[ ⏩ Speed x5 ]
+[ ⏩ Speed x10 ]
+[ ↻ Reset ]
+
+Allow the user to simulate:
+
+06:00
+07:00
+08:00
+09:00
+...
+23:00
+
+Use a configurable simulation duration.
+
+Default:
+
+1 simulated day = 18 operational hours.
+
+Also allow:
+
+1 Day
+7 Days
+30 Days
+
+where computationally feasible.
+
+==================================================
+13. DEMAND GENERATION ENGINE
+==================================================
+
+Create a realistic stochastic demand generator.
+
+Generate EV arrivals based on:
+
+Time of day
+User segment
+Day type
+Demand intensity
+Fleet schedule
+Walk-in probability
+
+Fleet demand should generally be more predictable.
+
+Walk-in demand should be more uncertain.
+
+Do NOT hardcode the thesis conclusion.
+
+The user must be able to modify demand parameters.
+
+Parameters:
+
+Fleet arrival rate
+Retail arrival rate
+Peak-hour multiplier
+Off-peak multiplier
+Average charging duration
+Charging duration variability
+Average energy demand
+Energy demand variability
+Fleet no-show probability
+Walk-in abandonment probability
+
+==================================================
+14. TIME-OF-DAY DEMAND PROFILE
+==================================================
+
+Create realistic demand patterns.
+
+Example configurable baseline:
+
+06:00–09:00
+Morning demand
+
+09:00–12:00
+Moderate demand
+
+12:00–16:00
+Lower/moderate demand
+
+16:00–20:00
+Evening peak
+
+20:00–23:00
+Moderate demand
+
+IMPORTANT:
+
+These are simulation assumptions.
+
+Label them:
+
+"Illustrative baseline demand profile"
+
+Allow the user to change them.
+
+==================================================
+15. FLEET DEMAND
+==================================================
+
+Fleet vehicles may have:
+
+Contractual priority
+Expected arrival window
+Expected charging requirement
+Discounted tariff
+Minimum service-level requirement
+
+Each fleet booking should contain:
+
+Fleet ID
+Vehicle ID
+Arrival window
+Required energy
+Maximum waiting time
+Priority
+Tariff
+Contract status
+
+Example:
+
+Fleet:
+ABC Logistics
+
+Vehicle:
+EV-024
+
+Arrival:
+10:30–11:00
+
+Required:
+25 kWh
+
+Maximum waiting:
+15 min
+
+Priority:
+High
+
+==================================================
+16. WALK-IN RETAIL DEMAND
+==================================================
+
+Retail customers arrive without reservations.
+
+Attributes:
+
+Vehicle ID
+Arrival time
+SOC
+Desired SOC
+Required energy
+Maximum waiting tolerance
+Estimated willingness to wait
+
+If waiting becomes excessive:
+
+Customer may abandon the queue.
+
+Show:
+
+"Lost Retail Demand"
+
+This should influence performance.
+
+==================================================
+17. CAPACITY ALLOCATION ENGINE
+==================================================
+
+This is the CORE of the simulation.
+
+Create four allocation policies.
+
+POLICY 1:
+Fleet Reserved Capacity
+
+Example:
+
+60% capacity reserved for fleet
+40% available for retail
+
+POLICY 2:
+Retail Priority
+
+Retail customers receive priority when available.
+
+POLICY 3:
+Fixed Share
+
+Example:
+
+50% Fleet
+50% Retail
+
+POLICY 4:
+Dynamic Allocation
+
+Capacity dynamically changes based on:
+
+Current queue
+Expected fleet arrivals
+Unused reserved capacity
+Retail demand
+Time of day
+Charger availability
+
+Allow the user to adjust:
+
+Fleet reservation %
+
+Retail reservation %
+
+Release threshold
+
+Queue threshold
+
+Forecast horizon
+
+Minimum fleet service level
+
+==================================================
+18. DYNAMIC ALLOCATION LOGIC
+==================================================
+
+Create a transparent decision engine.
+
+Example:
+
+IF fleet reservation is unused
+AND expected fleet demand is low
+AND retail queue > threshold
+
+THEN release reserved capacity to retail.
+
+IF expected fleet arrival is approaching
+AND available capacity is below required fleet capacity
+
+THEN reclaim capacity for fleet.
+
+IF retail queue becomes excessive
+AND fleet service level remains safe
+
+THEN temporarily increase retail allocation.
+
+Display the reason for every major allocation decision.
+
+Example:
+
+"2 reserved fleet slots released to retail because no fleet arrival is expected within the next 30 minutes."
+
+This is extremely important.
+
+==================================================
+19. ALLOCATION VISUALIZATION
+==================================================
+
+Create a visual capacity bar.
+
+Example:
+
+TOTAL CAPACITY
+
+████████████████████
+
+Fleet Reserved
+████████░░░░░░░░
+
+Retail Available
+████████░░░░░░░░
+
+Unused
+██░░░░░░░░░░░░░░
+
+When dynamic allocation changes:
+
+Animate the capacity shift.
+
+Show:
+
+Fleet:
+50% → 35%
+
+Retail:
+50% → 65%
+
+Reason:
+"Retail queue increased while fleet forecast demand decreased."
+
+==================================================
+20. QUEUE MANAGEMENT
+==================================================
+
+Create a realistic queue.
+
+Display:
+
+Queue Position
+Vehicle
+Type
+Arrival
+Waiting Time
+Required Energy
+Priority
+
+Example:
+
+#1 RET-102 Retail 08:43 06 min
+#2 FLEET-021 Fleet 08:46 03 min
+#3 RET-103 Retail 08:49 01 min
+
+Allow the allocation policy to affect queue order.
+
+==================================================
+21. CHARGER STATES
+==================================================
+
+Each charger should have a state:
+
+Available
+Reserved
+Occupied - Fleet
+Occupied - Retail
+Fault
+Maintenance
+
+Visual status:
+
+Green = Available
+Blue = Fleet
+Orange = Retail
+Red = Fault
+Grey = Maintenance
+
+Clicking a charger opens a detail panel.
+
+Show:
+
+Charger ID
+Power
+Current vehicle
+Session start
+Elapsed time
+Energy delivered
+Estimated completion
+Current revenue
+User type
+
+==================================================
+22. SIMULATION SCENARIOS
+==================================================
+
+Create a "Scenario Lab".
+
+Pre-built scenarios:
+
+Scenario 1:
+Low Demand
+
+Scenario 2:
+Normal Demand
+
+Scenario 3:
+High Retail Demand
+
+Scenario 4:
+High Fleet Demand
+
+Scenario 5:
+Fleet No-show
+
+Scenario 6:
+Peak Evening
+
+Scenario 7:
+Charger Failure
+
+Scenario 8:
+Sudden Retail Surge
+
+Scenario 9:
+Fleet Contract Expansion
+
+Scenario 10:
+Mixed Demand Uncertainty
+
+Allow users to create a custom scenario.
+
+==================================================
+23. CHARGER FAILURE SCENARIO
+==================================================
+
+Allow user to click:
+
+"Simulate Charger Failure"
+
+Example:
+
+Charger DC-02
+Status → Fault
+
+Immediately update:
+
+Available capacity
+Queue
+Waiting time
+Utilization
+Allocation policy
+Revenue
+
+Show operational response.
+
+==================================================
+24. PERFORMANCE DASHBOARD
+==================================================
+
+Create a dedicated Performance page.
+
+KPIs:
+
+Charger Utilization %
+Energy Throughput
+Average Waiting Time
+Maximum Waiting Time
+Fleet Service Level
+Retail Service Level
+Fleet Sessions
+Retail Sessions
+Lost Retail Customers
+Unserved Fleet Requests
+Revenue
+Contribution Proxy
+
+Do not pretend these are actual financial results.
+
+Clearly distinguish:
+
+Observed Data
+Simulation Output
+Assumption
+
+==================================================
+25. POLICY COMPARISON
+==================================================
+
+Create a powerful comparison table.
+
+Compare:
+
+Fleet Reserved
+Retail Priority
+Fixed Share
+Dynamic Allocation
+
+Metrics:
+
+Utilization
+Average Waiting
+Fleet Service Level
+Retail Service Level
+Lost Demand
+Energy Throughput
+Revenue Proxy
+
+Example:
+
+                 Fleet   Retail   Fixed   Dynamic
+Utilization       62%     71%      68%      78%
+Wait Time         8.2     6.5      7.1      5.4
+Fleet SLA         94%     81%      89%      96%
+
+IMPORTANT:
+
+Values must be generated by the simulation engine.
+
+Do NOT hardcode these example values.
+
+==================================================
+26. CHARTS
+==================================================
+
+Create professional charts.
+
+Charts:
+
+1. Hourly EV Arrivals
+
+Fleet vs Retail
+
+2. Charger Utilization
+
+Hourly utilization
+
+3. Queue Length
+
+Over simulation time
+
+4. Energy Throughput
+
+Hourly kWh
+
+5. Capacity Allocation
+
+Fleet vs Retail
+
+6. Policy Comparison
+
+Four allocation policies
+
+7. Waiting Time Distribution
+
+8. Lost Demand
+
+9. Fleet Service Level
+
+10. Retail Service Level
+
+Use clean professional charts.
+
+Avoid excessive colors.
+
+==================================================
+27. DEMAND HEATMAP
+==================================================
+
+Create a heatmap:
+
+X-axis:
+Hour
+
+Y-axis:
+Day
+
+Color:
+Demand intensity
+
+Allow switching between:
+
+Fleet Demand
+Retail Demand
+Total Demand
+Utilization
+
+==================================================
+28. WHAT-IF CONTROLS
+==================================================
+
+Create a control panel.
+
+Inputs:
+
+Number of chargers
+Charger power
+Fleet reservation %
+Retail reservation %
+Fleet arrival rate
+Retail arrival rate
+Average fleet charging duration
+Average retail charging duration
+Peak multiplier
+Queue threshold
+Release threshold
+Fleet priority
+Retail abandonment tolerance
+Electricity tariff
+Fleet tariff
+Retail tariff
+
+Buttons:
+
+[ Apply Changes ]
+
+[ Reset Parameters ]
+
+[ Run Simulation ]
+
+==================================================
+29. SIMULATION RESULTS
+==================================================
+
+After running simulation:
+
+Show a Results Summary.
+
+Example:
+
+SIMULATION COMPLETE
+
+Policy:
+Dynamic Allocation
+
+Simulation Period:
+7 Days
+
+Total Sessions:
+XXX
+
+Utilization:
+XX.X%
+
+Average Waiting:
+XX min
+
+Fleet Service Level:
+XX.X%
+
+Retail Service Level:
+XX.X%
+
+Energy Delivered:
+XXX kWh
+
+Lost Demand:
+XX sessions
+
+Revenue Proxy:
+₹XXX
+
+Then:
+
+"What changed?"
+
+Explain automatically.
+
+Example:
+
+"Dynamic allocation reduced idle reserved capacity during low fleet-demand periods and released capacity to walk-in users."
+
+Do not fabricate a conclusion.
+
+Generate this from actual simulation results.
+
+==================================================
+30. RESEARCH / THESIS MODE
+==================================================
+
+Create a page called:
+
+"Research Notes"
+
+Display:
+
+Research Question
+
+Study Objective
+
+Case Study
+
+Simulation Assumptions
+
+Observed Variables
+
+Decision Variables
+
+Performance Measures
+
+Allocation Policies
+
+Limitations
+
+This should align with the thesis proposal.
+
+The thesis proposal identifies:
+- station utilization
+- fleet vs retail demand
+- time-slot capacity allocation
+- waiting/denial
+- energy throughput
+- fleet service level
+- revenue/contribution proxy
+- scenario/discrete-event simulation
+
+Use these concepts consistently.
+
+==================================================
+31. DATA COLLECTION MODE
+==================================================
+
+Create a "Field Data" section.
+
+Allow manual entry/import of:
+
+Date
+Time
+Vehicle ID
+Vehicle Type
+Fleet/Retail
+Arrival Time
+Charging Start
+Charging End
+Energy Delivered
+Initial SOC
+Final SOC
+Charger ID
+Waiting Time
+Tariff
+Revenue
+
+Allow:
+
+CSV upload
+
+and
+
+Manual data entry.
+
+If real field data are uploaded later, the simulation should be able to use that data instead of purely synthetic demand.
+
+Clearly distinguish:
+
+FIELD DATA
+
+from
+
+SIMULATED DATA
+
+==================================================
+32. MAP INTERACTION
+==================================================
+
+Clicking a vehicle:
+
+Open vehicle detail.
+
+Clicking a charger:
+
+Open charger detail.
+
+Clicking the queue:
+
+Open queue panel.
+
+Clicking station:
+
+Open station overview.
+
+Clicking map:
+
+Allow zoom and pan.
+
+Add:
+
+Satellite
+Operational Overlay
+Traffic / Access
+Charger Layer
+
+controls.
+
+==================================================
+33. REALISTIC STATION OPERATIONS
+==================================================
+
+Model realistic operational constraints.
+
+Examples:
+
+A vehicle cannot charge if all chargers are occupied.
+
+A vehicle must wait if no compatible charger is available.
+
+A fleet reservation cannot automatically guarantee physical capacity if a charger is unavailable.
+
+A charger under maintenance cannot be allocated.
+
+Charging duration depends on:
+
+Power
+Required energy
+Vehicle charging requirement
+
+Include simplified charging logic.
+
+Do not attempt to model detailed battery chemistry unless required.
+
+==================================================
+34. RANDOMNESS AND REPRODUCIBILITY
+==================================================
+
+Use a seeded random-number generator.
+
+Provide:
+
+Random Seed
+
+Example:
+
+Seed:
+20261020
+
+Button:
+
+[ Generate New Seed ]
+
+This allows the same simulation to be reproduced.
+
+Very important for academic research.
+
+==================================================
+35. EXPERIMENT MODE
+==================================================
+
+Create:
+
+"Experiment Mode"
+
+Allow multiple simulation runs.
+
+Example:
+
+Run 1:
+Fleet reservation 30%
+
+Run 2:
+Fleet reservation 40%
+
+Run 3:
+Fleet reservation 50%
+
+Run 4:
+Fleet reservation 60%
+
+Run 5:
+Fleet reservation 70%
+
+Then compare results.
+
+Allow:
+
+Number of replications:
+10
+50
+100
+
+Show:
+
+Mean
+Minimum
+Maximum
+Standard deviation
+
+where computationally feasible.
+
+This is important because the thesis involves uncertainty.
+
+==================================================
+36. MONTE CARLO / STOCHASTIC ANALYSIS
+==================================================
+
+Where appropriate, provide multiple stochastic replications.
+
+Do not call this "Monte Carlo optimization" unless actually implemented.
+
+Use:
+
+"Stochastic Simulation"
+
+or
+
+"Simulation Replications"
+
+Show confidence / variability information when sufficient replications are performed.
+
+==================================================
+37. ASSUMPTION MANAGEMENT
+==================================================
+
+Create an "Assumptions" panel.
+
+Every parameter should be categorized as:
+
+Observed
+User Input
+Assumption
+Simulated
+
+Example:
+
+Station location:
+Observed / Satellite Reference
+
+Charger count:
+User Input / Field Verification Required
+
+Fleet arrival rate:
+Assumption until field data available
+
+Retail arrival rate:
+Simulated / calibrated from field observations
+
+Charging duration:
+Observed if available, otherwise assumed
+
+This is critical for academic integrity.
+
+==================================================
+38. DATA PRIVACY
+==================================================
+
+Do not expose personally identifiable customer information.
+
+Use synthetic vehicle IDs.
+
+Example:
+
+FLEET-001
+FLEET-002
+RET-001
+RET-002
+
+Do not store personal phone numbers.
+
+==================================================
+39. STATION INFORMATION
+==================================================
+
+Display:
+
+CASE STUDY STATION
+
+Sai Filling Station
+Bharat Petroleum Petrol Pump
+Gola Gokaran Nath
+Kheri, Uttar Pradesh, India
+
+Status:
+
+Case Study / Field Validation in Progress
+
+Do NOT claim that all station specifications are verified.
+
+Use:
+
+"Field data collection pending"
+
+where appropriate.
+
+==================================================
+40. ABOUT PAGE
+==================================================
+
+Create an About section:
+
+EV Charging Capacity Allocation Simulator
+
+Academic Research Simulation
+
+Researcher:
+Shubham Pandey
+
+Program:
+Executive MBA / EMP - MMS
+
+Institution:
+IIM Indore
+
+Research Area:
+Operations Management
+
+Research Topic:
+Capacity Allocation at Public EV Charging Stations:
+Balancing Commercial Fleet and Walk-in Demand
+
+Case Study:
+Sai Filling Station, Gola Gokaran Nath, Kheri
+
+Include disclaimer:
+
+"This simulator is an academic research prototype. Unless explicitly marked as observed field data, numerical values are simulated or assumed for analytical purposes."
+
+==================================================
+41. USER EXPERIENCE
+==================================================
+
+Buttons must actually work.
+
+No decorative dead buttons.
+
+Every button should either:
+
+- change state
+- open a panel
+- run simulation
+- change parameters
+- navigate
+- start/pause simulation
+- export results
+- reset
+- sign out
+- enter/exit fullscreen
+
+Show subtle hover states.
+
+Show loading states.
+
+Show confirmation dialogs for destructive actions.
+
+==================================================
+42. EXPORT FUNCTION
+==================================================
+
+Add:
+
+[ Export Results ]
+
+Allow export of:
+
+CSV
+JSON
+Simulation Summary
+
+If possible also provide:
+
+Download Report
+
+The report should contain:
+
+Simulation configuration
+Random seed
+Scenario
+Policy
+KPIs
+Results
+Assumptions
+
+==================================================
+43. TECHNICAL REQUIREMENTS
+==================================================
+
+Use modern web technologies.
+
+Prefer:
+
+React
+TypeScript
+CSS
+Recharts or equivalent charting library
+Google Maps JavaScript API where available
+
+Use clean component architecture.
+
+Separate:
+
+UI
+Simulation engine
+Data model
+State management
+Map layer
+Analytics
+Authentication
+Export
+
+Do NOT put the entire application into one giant component.
+
+Create reusable components.
+
+==================================================
+44. SIMULATION ENGINE ARCHITECTURE
+==================================================
+
+Create separate modules for:
+
+Vehicle
+Charger
+ChargingSession
+FleetDemand
+RetailDemand
+Queue
+Station
+AllocationPolicy
+DemandGenerator
+SimulationClock
+SimulationEngine
+PerformanceMetrics
+ScenarioManager
+
+The simulation engine should be deterministic when using the same random seed.
+
+==================================================
+45. IMPORTANT ACADEMIC RULE
+==================================================
+
+Do not manufacture empirical findings.
+
+The application may use illustrative assumptions initially.
+
+Every simulated result must be labeled:
+
+"Simulation Result"
+
+If real field data are later imported, display:
+
+"Field Data"
+
+Do not mix the two silently.
+
+The researcher's actual field observations should be treated as the authoritative source once imported.
+
+==================================================
+46. INITIAL DEMO CONFIGURATION
+==================================================
+
+On first login, load:
+
+Case:
+Sai Filling Station
+
+Mode:
+Demonstration
+
+Data:
+Synthetic / Illustrative
+
+Policy:
+Dynamic Allocation
+
+Simulation:
+1 Day
+
+Seed:
+20261020
+
+Demand:
+Normal
+
+Show a small realistic amount of traffic so the dashboard does not appear empty.
+
+Vehicles should begin arriving after simulation starts.
+
+==================================================
+47. INITIAL DASHBOARD LAYOUT
+==================================================
+
+HEADER
+
+EV OPERATIONS LAB
+Charging Capacity Allocation Simulator
+
+Case Study:
+Sai Filling Station
+
+[Simulation Status] [Simulation Time] [Full Screen] [User] [Sign Out]
+
+--------------------------------------------------
+
+LEFT SIDEBAR
+
+Dashboard
+Station Map
+Live Simulation
+Capacity Allocation
+Demand Analysis
+Scenario Lab
+Performance
+Research Notes
+Settings
+
+--------------------------------------------------
+
+MAIN AREA
+
+TOP KPI ROW
+
+Chargers
+Available
+Occupied
+Queue
+Utilization
+Energy
+
+--------------------------------------------------
+
+MAIN VISUAL AREA
+
+LEFT:
+Large satellite station map
+
+RIGHT:
+Live charger status / queue
+
+--------------------------------------------------
+
+BOTTOM
+
+Hourly Demand Chart
+Capacity Allocation Chart
+Simulation Event Log
+
+==================================================
+48. EVENT LOG
+==================================================
+
+Create live operational event log.
+
+Examples:
+
+08:31:14
+RET-021 entered station
+
+08:31:29
+RET-021 joined queue
+
+08:34:10
+DC-02 became available
+
+08:34:12
+RET-021 allocated to DC-02
+
+08:46:19
+FLEET-008 approaching station
+
+08:46:22
+Dynamic allocation reserved one slot
+
+08:49:05
+RET-021 charging started
+
+Use realistic timestamps.
+
+==================================================
+49. OPERATIONAL ALERTS
+==================================================
+
+Create alerts.
+
+Examples:
+
+LOW:
+"Reserved fleet capacity currently underutilized."
+
+MEDIUM:
+"Retail queue exceeds target threshold."
+
+HIGH:
+"Fleet service-level risk detected."
+
+CRITICAL:
+"Charging capacity unavailable."
+
+Alerts must be generated by simulation logic.
+
+==================================================
+50. MAP LEGEND
+==================================================
+
+Show:
+
+● Fleet Vehicle
+● Retail Vehicle
+
+■ Available Charger
+■ Fleet Charging
+■ Retail Charging
+■ Fault
+■ Queue
+
+==================================================
+51. VISUAL REALISM
+==================================================
+
+Use realistic:
+
+- petrol station canopy
+- EV charging equipment
+- charger cabinets
+- road markings
+- parking bays
+- vehicles
+- shadows
+- trees
+- buildings
+- station structures
+
+But do not over-render the scene.
+
+The main purpose is operational analysis.
+
+The satellite map should remain visually dominant.
+
+==================================================
+52. IMPORTANT MAP RESTRICTION
+==================================================
+
+Do NOT fabricate precise physical dimensions from the satellite image.
+
+If dimensions are required:
+
+Mark them as:
+
+"Approximate / Simulation Parameter"
+
+Allow the user to enter actual measurements later.
+
+==================================================
+53. FINAL QUALITY STANDARD
+==================================================
+
+The final application should feel like:
+
+"An actual EV charging operations control and simulation platform."
+
+It should be suitable for:
+
+- IIM Indore thesis demonstration
+- Faculty review
+- Operations research presentation
+- EV charging operator discussion
+- Academic research methodology demonstration
+
+It should NOT feel like:
+
+- a student toy
+- a generic dashboard template
+- a video game
+- a cryptocurrency dashboard
+- a futuristic concept UI
+- a static PowerPoint
+
+==================================================
+54. FINAL TESTING REQUIREMENT
+==================================================
+
+Before presenting the application:
+
+Test every button.
+
+Test:
+
+Login
+Logout
+Fullscreen
+Exit fullscreen
+Back button
+Start
+Pause
+Reset
+Speed controls
+Scenario selection
+Policy selection
+Parameter editing
+Run simulation
+Map interaction
+Vehicle click
+Charger click
+Queue interaction
+Charts
+CSV import
+Export
+Settings
+Alerts
+
+No broken buttons.
+
+No console errors.
+
+No missing components.
+
+No placeholder text such as:
+
+"Lorem ipsum"
+
+"Coming soon"
+
+"TODO"
+
+"Sample Button"
+
+==================================================
+55. FINAL INSTRUCTION
+==================================================
+
+Build the complete working application now.
+
+Prioritize:
+
+1. Realistic station map
+2. Realistic vehicle movement
+3. Functional simulation engine
+4. Fleet vs retail capacity allocation
+5. Dynamic allocation policy
+6. Live KPIs
+7. Scenario testing
+8. Academic transparency of assumptions
+9. Professional IIM-level interface
+10. Reliable navigation and authentication
+
+Use the uploaded satellite reference image of Sai Filling Station as the spatial reference for the station layout.
+
+Do not invent empirical station data.
+
+Where real data are unavailable, create clearly labeled illustrative simulation parameters.
+
+Make the system extensible so that actual field data collected later from Sai Filling Station can replace the synthetic data without rebuilding the application.
