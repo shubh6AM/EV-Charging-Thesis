@@ -239,34 +239,34 @@ export function StationMap({
 
         {/* Right Layer & Navigation Controls */}
         <div className="flex items-center gap-2 pointer-events-auto">
-          {/* Layer toggles */}
+          {/* Layer toggles: FIELD MAP / SIMULATION LAYOUT / TRAFFIC */}
           <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded p-1 shadow-lg flex items-center gap-1 text-xs">
             <button
               onClick={() => setLayerSatellite(!layerSatellite)}
-              className={`px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+              className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer ${
                 layerSatellite ? 'bg-emerald-700 text-white' : 'text-slate-400 hover:text-white'
               }`}
-              title="Toggle Satellite Ground Texture"
+              title="Toggle Field Ground Reference Layer"
             >
-              Satellite
+              FIELD MAP
             </button>
             <button
               onClick={() => setLayerOverlay(!layerOverlay)}
-              className={`px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+              className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer ${
                 layerOverlay ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'
               }`}
-              title="Toggle Infrastructure Layout"
+              title="Toggle Simulation Layout & Infrastructure"
             >
-              Layout
+              SIMULATION LAYOUT
             </button>
             <button
               onClick={() => setLayerTraffic(!layerTraffic)}
-              className={`px-2 py-1 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+              className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer ${
                 layerTraffic ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'
               }`}
-              title="Toggle Queue & Traffic Flow"
+              title="Toggle Traffic Circulation & Queue Lanes"
             >
-              Traffic
+              TRAFFIC
             </button>
           </div>
 
@@ -736,10 +736,12 @@ export function StationMap({
           </div>
         </div>
 
-        {/* Spatial Integrity Notice (Bottom-Right) */}
-        <div className="absolute bottom-3 right-3 max-w-sm bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded px-3 py-1.5 text-[10px] text-slate-400 shadow-lg leading-tight">
-          <span className="font-semibold text-slate-300">Spatial Reference Note: </span>
-          Satellite image used as spatial reference. Simulation layout and operational parameters are configurable assumptions unless verified through field measurement.
+        {/* Spatial Integrity Notice (Bottom-Right) per Requirement 6 */}
+        <div className="absolute bottom-3 right-3 max-w-lg bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded px-3 py-1.5 text-[10px] text-slate-300 shadow-lg leading-tight flex items-center gap-1.5">
+          <Info className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <span>
+            <strong className="text-emerald-400 font-semibold">Simulation Layout</strong> — Physical dimensions and bay positions are approximate unless field verified.
+          </span>
         </div>
       </div>
     </div>

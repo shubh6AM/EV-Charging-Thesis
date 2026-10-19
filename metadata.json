@@ -2,5 +2,7 @@
   "name": "EV Operations Lab - Capacity Allocation Simulator",
   "description": "Academic operations research simulation for allocating public EV charging station capacity between commercial fleet and walk-in retail demand (IIM Indore thesis case study: Sai Filling Station).",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

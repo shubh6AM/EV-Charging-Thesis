@@ -24,6 +24,7 @@ import { AboutModal } from '../components/about-modal';
 
 import { SimulationState } from '../lib/simulation-engine';
 import { DEFAULT_CONFIG } from '../lib/scenarios';
+import { PARAMETER_SOURCES } from '../lib/academic-data';
 import { 
   SimulationConfig, 
   Charger, 
@@ -34,7 +35,11 @@ import {
   HourlyMetric, 
   ScenarioPreset,
   OperationalAlert,
-  CompletedSession
+  CompletedSession,
+  DataMode,
+  AllocationDecision,
+  ParameterSourceMetadata,
+  ParameterSourceStatus
 } from '../lib/types';
 
 export default function Home() {
@@ -64,6 +69,11 @@ export default function Home() {
   const [lastDynamicReason, setLastDynamicReason] = useState<string>(initialEngine.lastDynamicReason);
   const [dynamicDecisionHistory, setDynamicDecisionHistory] = useState<{ minute: number; text: string; delta: string }[]>(() => [...initialEngine.dynamicDecisionHistory]);
 
+  // Empirical Data Transparency State (Requirements 4, 5, 7)
+  const [dataMode, setDataMode] = useState<DataMode>('SYNTHETIC DEMO');
+  const [parameterSources, setParameterSources] = useState<ParameterSourceMetadata[]>(() => [...PARAMETER_SOURCES]);
+  const [latestAllocationDecision, setLatestAllocationDecision] = useState<AllocationDecision>(() => initialEngine.latestAllocationDecision);
+
   // Modals state
   const [selectedCharger, setSelectedCharger] = useState<Charger | null>(null);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
@@ -89,6 +99,14 @@ export default function Home() {
     setHourlyMetricsList(Array.from(sim.hourlyMetrics.values()));
     setLastDynamicReason(sim.lastDynamicReason);
     setDynamicDecisionHistory([...sim.dynamicDecisionHistory]);
+    setLatestAllocationDecision({ ...sim.latestAllocationDecision });
+  }, []);
+
+  // Update empirical parameter status handler (Requirement 5)
+  const handleUpdateParameterSource = useCallback((id: string, newStatus: ParameterSourceStatus) => {
+    setParameterSources((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p))
+    );
   }, []);
 
   // Initialize simulation engine

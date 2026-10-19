@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { RESEARCH_METADATA, ASSUMPTIONS_REGISTER, RESEARCH_SECTIONS } from '../lib/academic-data';
+import { RESEARCH_METADATA, ASSUMPTIONS_REGISTER, RESEARCH_SECTIONS, PARAMETER_SOURCES } from '../lib/academic-data';
+import { ParameterSourceMetadata, ParameterSourceStatus } from '../lib/types';
 import { 
   BookOpen, 
   GraduationCap, 
@@ -11,10 +12,19 @@ import {
   AlertCircle, 
   Layers,
   MapPin,
-  ExternalLink
+  ExternalLink,
+  ShieldCheck
 } from 'lucide-react';
 
-export function ResearchNotesView() {
+interface ResearchNotesViewProps {
+  parameterSources?: ParameterSourceMetadata[];
+  onUpdateParameterSource?: (id: string, newStatus: ParameterSourceStatus) => void;
+}
+
+export function ResearchNotesView({
+  parameterSources = PARAMETER_SOURCES,
+  onUpdateParameterSource,
+}: ResearchNotesViewProps) {
   return (
     <div className="flex-1 flex flex-col overflow-y-auto bg-slate-100 p-6 gap-6 font-sans select-none">
       {/* Header Banner */}
@@ -96,6 +106,86 @@ export function ResearchNotesView() {
               </li>
             ))}
           </ul>
+        </div>
+      </div>
+
+      {/* Parameter Source Status & Verification Taxonomy (Requirement 5) */}
+      <div className="bg-white border border-slate-200/90 rounded-lg p-5 shadow-xs space-y-3">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-800 block">
+              Parameter Source & Validation Register (Requirement 5)
+            </span>
+            <span className="text-[10px] text-slate-500">
+              Clear academic distinction between Field Verified, Engineer Verified, Secondary Source, Assumption, Synthetic, and Simulated values.
+            </span>
+          </div>
+          <span className="text-[10px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded">
+            THESIS TRANSPARENCY
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-600 text-[10px] uppercase font-semibold bg-slate-50">
+                <th className="py-2.5 px-3">Parameter Name</th>
+                <th className="py-2.5 px-3">Nominal Model Value</th>
+                <th className="py-2.5 px-3">Empirical Source Status</th>
+                <th className="py-2.5 px-3">Methodology / Authority</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-800">
+              {parameterSources.map((param) => {
+                const getBadgeClass = (s: ParameterSourceStatus) => {
+                  switch (s) {
+                    case 'FIELD VERIFIED':
+                      return 'bg-emerald-100 text-emerald-900 border-emerald-300';
+                    case 'ENGINEER VERIFIED':
+                      return 'bg-blue-100 text-blue-900 border-blue-300';
+                    case 'SECONDARY SOURCE':
+                      return 'bg-indigo-100 text-indigo-900 border-indigo-300';
+                    case 'ASSUMPTION':
+                      return 'bg-amber-100 text-amber-900 border-amber-300';
+                    case 'SYNTHETIC':
+                      return 'bg-orange-100 text-orange-900 border-orange-300';
+                    case 'SIMULATED':
+                      return 'bg-purple-100 text-purple-900 border-purple-300';
+                    default:
+                      return 'bg-slate-100 text-slate-700 border-slate-300';
+                  }
+                };
+
+                return (
+                  <tr key={param.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-3 font-semibold text-slate-900">{param.name}</td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-slate-800">{param.value}</td>
+                    <td className="py-2.5 px-3">
+                      {onUpdateParameterSource ? (
+                        <select
+                          value={param.status}
+                          onChange={(e) => onUpdateParameterSource(param.id, e.target.value as ParameterSourceStatus)}
+                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase cursor-pointer ${getBadgeClass(param.status)}`}
+                        >
+                          <option value="FIELD VERIFIED">FIELD VERIFIED</option>
+                          <option value="ENGINEER VERIFIED">ENGINEER VERIFIED</option>
+                          <option value="SECONDARY SOURCE">SECONDARY SOURCE</option>
+                          <option value="ASSUMPTION">ASSUMPTION</option>
+                          <option value="SYNTHETIC">SYNTHETIC</option>
+                          <option value="SIMULATED">SIMULATED</option>
+                        </select>
+                      ) : (
+                        <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase ${getBadgeClass(param.status)}`}>
+                          [{param.status}]
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-[11px] text-slate-600">{param.authority}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
 

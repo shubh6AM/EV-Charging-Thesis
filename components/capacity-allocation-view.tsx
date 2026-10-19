@@ -5,7 +5,8 @@ import {
   SimulationConfig, 
   AllocationPolicyType, 
   Charger, 
-  SimulationMetrics 
+  SimulationMetrics,
+  AllocationDecision
 } from '../lib/types';
 import { 
   Sliders, 
@@ -27,6 +28,7 @@ interface CapacityAllocationViewProps {
   chargers: Charger[];
   lastDynamicReason: string;
   dynamicDecisionHistory: { minute: number; text: string; delta: string }[];
+  allocationDecision?: AllocationDecision;
   onUpdateConfig: (newConfig: Partial<SimulationConfig>) => void;
   formatTime: (min?: number) => string;
 }
@@ -37,6 +39,7 @@ export function CapacityAllocationView({
   chargers,
   lastDynamicReason,
   dynamicDecisionHistory,
+  allocationDecision,
   onUpdateConfig,
   formatTime,
 }: CapacityAllocationViewProps) {
@@ -298,6 +301,74 @@ export function CapacityAllocationView({
             <span className="text-[11px] text-slate-500 block leading-tight">
               Time window to evaluate expected fleet arrivals before unlocking bays.
             </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Live Allocation Decision Telemetry (Requirement 7) */}
+      <div className="bg-slate-900 border border-slate-800 text-white rounded-lg p-5 shadow-md space-y-4 font-sans">
+        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+            <h3 className="text-xs font-bold uppercase tracking-wider font-mono text-emerald-400">
+              ALLOCATION DECISION
+            </h3>
+          </div>
+          <span className="text-xs text-slate-400 font-mono">
+            Recorded at {allocationDecision?.timestamp || formatTime()}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-12 gap-5">
+          <div className="col-span-5 space-y-2.5">
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase font-semibold block">Decision:</span>
+              <span className="text-sm font-bold text-white font-mono block">
+                {allocationDecision?.decision || 'Allocate DC-03 to Retail'}
+              </span>
+            </div>
+
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase font-semibold block">Decision Logic:</span>
+              <p className="text-xs text-slate-200 leading-relaxed bg-slate-800/70 p-2.5 rounded border border-slate-700/60">
+                {allocationDecision?.decisionLogic || 'Fleet demand is below protected capacity threshold while retail waiting demand is elevated.'}
+              </p>
+            </div>
+
+            <div>
+              <span className="text-[10px] text-slate-400 uppercase font-semibold block">Action:</span>
+              <p className="text-xs text-emerald-300 font-medium leading-relaxed bg-emerald-950/40 p-2.5 rounded border border-emerald-800/40">
+                {allocationDecision?.action || 'Release 1 temporarily reserved fleet bay to retail.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="col-span-7 bg-slate-800/80 rounded-lg p-4 border border-slate-700 text-xs font-mono space-y-2.5">
+            <span className="text-[10px] text-slate-400 uppercase font-sans font-bold block mb-1">
+              Active State-Dependent Algorithmic Inputs:
+            </span>
+            <div className="grid grid-cols-2 gap-2 text-slate-300">
+              <div className="p-2.5 bg-slate-900/90 rounded border border-slate-700/60">
+                <span className="text-[10px] text-slate-400 block font-sans">Fleet forecast next 30 min:</span>
+                <span className="text-sm font-bold text-white">{allocationDecision?.inputs?.fleetForecastNext30Min ?? 1.2} arrivals</span>
+              </div>
+              <div className="p-2.5 bg-slate-900/90 rounded border border-slate-700/60">
+                <span className="text-[10px] text-slate-400 block font-sans">Retail queue:</span>
+                <span className="text-sm font-bold text-amber-400">{allocationDecision?.inputs?.retailQueue ?? 2} vehicles</span>
+              </div>
+              <div className="p-2.5 bg-slate-900/90 rounded border border-slate-700/60">
+                <span className="text-[10px] text-slate-400 block font-sans">Fleet protected capacity:</span>
+                <span className="text-sm font-bold text-blue-400">{allocationDecision?.inputs?.fleetProtectedCapacityBays ?? 1} bay</span>
+              </div>
+              <div className="p-2.5 bg-slate-900/90 rounded border border-slate-700/60">
+                <span className="text-[10px] text-slate-400 block font-sans">Retail waiting tolerance:</span>
+                <span className="text-sm font-bold text-white">{allocationDecision?.inputs?.retailWaitingToleranceMin ?? 10} min</span>
+              </div>
+            </div>
+            <div className="p-2.5 bg-slate-900/90 rounded border border-slate-700/60 flex justify-between items-center">
+              <span className="text-[10px] text-slate-400 font-sans">Available operational chargers:</span>
+              <span className="text-sm font-bold text-emerald-400">{allocationDecision?.inputs?.availableChargers ?? chargers.filter(c => c.status === 'available').length} bays</span>
+            </div>
           </div>
         </div>
       </div>

@@ -20,6 +20,38 @@ export type VehicleCategory =
   | 'private_suv' 
   | 'private_hatchback';
 
+export type SessionState = 
+  | 'WAITING' 
+  | 'ALLOCATED' 
+  | 'CHARGING' 
+  | 'COMPLETED' 
+  | 'ABANDONED' 
+  | 'CANCELLED' 
+  | 'FAULT';
+
+export type DataMode = 
+  | 'SYNTHETIC DEMO' 
+  | 'FIELD DATA' 
+  | 'FIELD + SIMULATION' 
+  | 'RESEARCH EXPERIMENT';
+
+export type ParameterSourceStatus = 
+  | 'FIELD VERIFIED' 
+  | 'ENGINEER VERIFIED' 
+  | 'SECONDARY SOURCE' 
+  | 'ASSUMPTION' 
+  | 'SYNTHETIC' 
+  | 'SIMULATED';
+
+export interface ParameterSourceMetadata {
+  id: string;
+  name: string;
+  value: string;
+  status: ParameterSourceStatus;
+  description: string;
+  authority: string;
+}
+
 export interface Vehicle {
   id: string;
   userType: UserType;
@@ -42,6 +74,7 @@ export interface Vehicle {
   targetX?: number;
   targetY?: number;
   state: 'arriving' | 'queued' | 'moving_to_bay' | 'charging' | 'departing' | 'abandoned';
+  sessionState: SessionState;
   assignedChargerId?: string;
   chargingStartedTime?: number;
   chargingFinishedTime?: number;
@@ -59,7 +92,7 @@ export interface Charger {
   reservationExpiryTime?: number;
   sessionStartTime?: number;
   estimatedCompletionTime?: number;
-  energyDeliveredKWh: number;
+  energyDeliveredTodayKWh: number;
   sessionCountTotal: number;
   sessionCountFleet: number;
   sessionCountRetail: number;
@@ -91,6 +124,21 @@ export interface DynamicAllocationRule {
   action: string;
   active: boolean;
   lastTriggered?: string;
+}
+
+export interface AllocationDecision {
+  timestamp: string;
+  minute: number;
+  decision: string;
+  inputs: {
+    fleetForecastNext30Min: number;
+    retailQueue: number;
+    fleetProtectedCapacityBays: number;
+    retailWaitingToleranceMin: number;
+    availableChargers: number;
+  };
+  decisionLogic: string;
+  action: string;
 }
 
 export interface SimulationConfig {
@@ -130,8 +178,8 @@ export interface SimulationConfig {
   retailAbandonmentProbabilityPerMin: number;
   
   // Economic parameters (INR)
-  retailTariffPerKWh: number;      // e.g. ₹21/kWh
-  fleetTariffPerKWh: number;       // e.g. ₹17/kWh (contract discount)
+  retailTariffPerKWh: number;      // e.g. ₹21.50/kWh
+  fleetTariffPerKWh: number;       // e.g. ₹17.20/kWh (contract discount)
   gridElectricityCostPerKWh: number; // e.g. ₹8.50/kWh
   demandChargeINRPerMonth: number;
   chargerCapitalCostLakhINR: number;
@@ -193,25 +241,61 @@ export interface CompletedSession {
   electricityCostINR: number;
   grossMarginINR: number;
   isFieldData: boolean;
+  sessionState: SessionState;
 }
 
 export interface SimulationMetrics {
+  totalChargers: number;
+  operationalChargers: number;
+  occupiedChargers: number;
+  availableChargers: number;
+  faultedChargers: number;
+  activeSessionsCount: number;
+  completedSessionsCount: number;
+  totalSessionsHandled: number;
+  
+  // Utilization
+  currentBayUtilizationPercent: number;
+  overallUtilizationPercent: number;
+  activePowerDrawKW: number;
+  totalRatedPowerKW: number;
+  powerUtilizationPercent: number;
+  
+  // Energy
+  energyDeliveredTodayKWh: number;
+  totalEnergyDeliveredKWh: number;
+  
+  // Queue specifics
+  currentQueueLength: number;
+  fleetWaitingCount: number;
+  retailWaitingCount: number;
+  avgWaitTimeMinutes: number;
+  maxWaitTimeMinutes: number;
+  percentile95WaitTimeMinutes: number;
+  abandonedDemandCount: number;
+  lostRetailCustomers: number;
+  
+  // Sessions
   totalSessions: number;
   fleetSessions: number;
   retailSessions: number;
-  overallUtilizationPercent: number;
-  avgWaitTimeMinutes: number;
-  maxWaitTimeMinutes: number;
+  
+  // Service Levels
   fleetServiceLevelPercent: number;
   retailServiceLevelPercent: number;
-  totalEnergyDeliveredKWh: number;
-  lostRetailCustomers: number;
-  unservedFleetRequests: number;
+  fleetSLAViolations: number;
+  
+  // Financial Proxies (INR)
   totalRevenueINR: number;
   totalEnergyCostINR: number;
   grossContributionINR: number;
+  
+  // Policy Capacity
+  fleetProtectedBays: number;
+  retailAvailableBays: number;
   dynamicReleaseCount: number;
   dynamicReclaimCount: number;
+  isPreloadedState: boolean;
 }
 
 export interface PolicyComparisonResult {
@@ -219,6 +303,7 @@ export interface PolicyComparisonResult {
   policyName: string;
   utilization: number;
   avgWaitTimeMin: number;
+  percentile95WaitTimeMin: number;
   fleetSLA: number;
   retailSLA: number;
   lostRetailDemand: number;
@@ -259,15 +344,20 @@ export interface FieldObservationRecord {
   notes?: string;
 }
 
-export interface ReplicationSummary {
-  replicationId: number;
-  seed: number;
-  fleetReservation: number;
-  utilization: number;
-  avgWaitTime: number;
-  fleetSLA: number;
-  retailSLA: number;
-  lostDemand: number;
-  energyDelivered: number;
-  revenue: number;
+export interface ExperimentPolicySummary {
+  policy: AllocationPolicyType;
+  policyName: string;
+  replications: number;
+  utilizationMean: number;
+  utilizationStd: number;
+  energyDeliveredMean: number;
+  avgWaitTimeMean: number;
+  percentile95WaitTimeMean: number;
+  fleetSLAMean: number;
+  retailSLAMean: number;
+  abandonmentRateMean: number;
+  completedSessionsMean: number;
+  fleetSLAViolationsMean: number;
+  revenueProxyMean: number;
+  contributionProxyMean: number;
 }

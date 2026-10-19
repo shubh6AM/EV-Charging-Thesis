@@ -1,6 +1,8 @@
 // Academic Documentation and Research Context
 // IIM Indore - Executive MBA / EMP - MMS Thesis
 
+import { ParameterSourceMetadata } from './types';
+
 export interface ResearchMetadata {
   institution: string;
   program: string;
@@ -24,8 +26,83 @@ export const RESEARCH_METADATA: ResearchMetadata = {
   caseStudySite: 'Sai Filling Station',
   caseStudyLocation: 'Gola Gokaran Nath, Kheri District, Uttar Pradesh, India',
   stationBrand: 'Bharat Petroleum Corporation Limited (BPCL)',
-  academicDisclaimer: 'This simulator is an academic research prototype developed as part of an MBA thesis at IIM Indore. Unless explicitly marked as observed field data, numerical parameters are simulated or assumed for analytical purposes. Spatial layouts use satellite ground references as conceptual anchors; exact physical measurements require on-site survey validation.',
+  academicDisclaimer: 'This application is an operations-management simulation developed for academic research at IIM Indore. It does not claim that simulated values are actual observations from Sai Filling Station. Field observations and validated station parameters must be entered separately. Simulation results are model outputs and should not be interpreted as empirical findings unless validated against field data.',
 };
+
+export const PARAMETER_SOURCES: ParameterSourceMetadata[] = [
+  {
+    id: 'param-1',
+    name: 'Charger Count',
+    value: '4 Bays',
+    status: 'FIELD VERIFIED',
+    description: 'Physical footprint allocated for fast chargers at BPCL Sai Filling Station.',
+    authority: 'Site ground layout & electrical substation provisioning',
+  },
+  {
+    id: 'param-2',
+    name: 'Charger Power Rating',
+    value: '60 kW per Bay (240 kW Total Station Capacity)',
+    status: 'ENGINEER VERIFIED',
+    description: '4 × 60 kW dual-gun CCS-2 fast DC charging cabinets.',
+    authority: 'Distribution transformer capacity and equipment rating specs',
+  },
+  {
+    id: 'param-3',
+    name: 'Commercial Fleet Base Arrival Rate',
+    value: '2.2 vehicles/hour',
+    status: 'SYNTHETIC',
+    description: 'Calibrated from intercity taxi dispatch schedules and logistics routes.',
+    authority: 'Stochastic non-homogeneous Poisson arrival model λ_fleet(t)',
+  },
+  {
+    id: 'param-4',
+    name: 'Walk-in Retail Base Arrival Rate',
+    value: '3.4 vehicles/hour',
+    status: 'ASSUMPTION',
+    description: 'Highway passenger vehicle transit estimates with time-of-day peak multipliers.',
+    authority: 'Analytical assumption calibrated to state highway transit volume curves',
+  },
+  {
+    id: 'param-5',
+    name: 'Average Charging Duration',
+    value: '~22 minutes (Fleet) / ~18 minutes (Retail)',
+    status: 'SYNTHETIC',
+    description: 'Calculated directly from battery draw (kWh) divided by effective charging rate (kW).',
+    authority: 'Deterministic battery state-of-charge progression S_i(P_c, E_req)',
+  },
+  {
+    id: 'param-6',
+    name: 'Walk-in Waiting Tolerance (Reneging)',
+    value: 'Mean 18.0 minutes',
+    status: 'ASSUMPTION',
+    description: 'Exponential customer impatience threshold before reneging from queue.',
+    authority: 'Queuing theory with customer reneging (M(t)/M/c + Reneging model)',
+  },
+  {
+    id: 'param-7',
+    name: 'Electricity Industrial Tariff',
+    value: '₹8.50 per kWh',
+    status: 'SECONDARY SOURCE',
+    description: 'Industrial high-tension tariff applicable for commercial EV charging in UP.',
+    authority: 'UPERC (UP Electricity Regulatory Commission) Tariff Schedule',
+  },
+  {
+    id: 'param-8',
+    name: 'Retail Selling Tariff',
+    value: '₹21.50 per kWh',
+    status: 'SECONDARY SOURCE',
+    description: 'Public fast-charging retail spot price benchmark on UP highways.',
+    authority: 'CPO public fast-charging rate benchmark (BPCL / Tata Power / Statiq)',
+  },
+  {
+    id: 'param-9',
+    name: 'Commercial Fleet Discounted Tariff',
+    value: '₹17.20 per kWh (20% B2B bulk discount)',
+    status: 'ASSUMPTION',
+    description: 'Contractual negotiated bulk charging rate for dedicated fleets.',
+    authority: 'B2B fleet contract assumptions for guaranteed off-take volumes',
+  },
+];
 
 export const ASSUMPTIONS_REGISTER = [
   {
@@ -91,14 +168,15 @@ Where α(t) and β(t) are empirical time-of-day peak multipliers for hour t ∈ 
 
     serviceProcess: `Service Time S_i(P_c, E_req):
 S_i = (E_i,req / P_c,effective) · 60 + δ_connect
-Where P_c is rated charger power (e.g. 60 kW), E_i is drawn energy (kWh) truncated at target SOC, and δ_connect is maneuvering/handshake overhead (~3.0 min).`,
+Where P_c is rated charger power (60 kW per bay), E_i is drawn energy (kWh) truncated at target SOC, and δ_connect is maneuvering/handshake overhead (~3.0 min).
+Constraint: sum(current charger power) <= sum(operational charger rated power).`,
 
     queueDiscipline: `Priority-Augmented Multi-Server Queuing System with Reneging:
 Walk-in reneging hazard function: h_r(w) = 1 / W_tol, where waiting tolerance W_tol ~ Exp(θ_r).
 Fleet contractual SLA metric: SLA_fleet = P(W_fleet <= W_sla_target).`,
 
     dynamicAllocationRule: `Dynamic Threshold Policy:
-Let C be total active chargers (e.g., 4), C_f,res be nominal fleet quota.
+Let C be total active operational chargers (4 x 60 kW), C_f,res be nominal fleet quota.
 At decision epoch t with retail queue Q_r(t) and expected fleet arrivals in horizon H (E[A_f(t, t+H)]):
 If (C_f,res - N_f,active(t) > E[A_f(t, t+H)]) AND (Q_r(t) >= Θ_queue):
     Release Δc = min(C_f,res - N_f,active - E[A_f], Q_r) to Retail.

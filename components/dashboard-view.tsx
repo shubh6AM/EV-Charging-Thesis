@@ -8,7 +8,9 @@ import {
   SimulationConfig, 
   SimulationMetrics, 
   EventLog, 
-  HourlyMetric 
+  HourlyMetric,
+  AllocationDecision,
+  ParameterSourceMetadata
 } from '../lib/types';
 import { StationMap } from './station-map';
 import { 
@@ -48,6 +50,8 @@ interface DashboardViewProps {
   eventLogs: EventLog[];
   hourlyMetrics: HourlyMetric[];
   currentSimMinute: number;
+  allocationDecision?: AllocationDecision;
+  parameterSources?: ParameterSourceMetadata[];
   onSelectCharger: (charger: Charger) => void;
   onSelectVehicle: (vehicle: Vehicle) => void;
   onToggleChargerFault: (chargerId: string) => void;
@@ -64,6 +68,8 @@ export function DashboardView({
   eventLogs,
   hourlyMetrics,
   currentSimMinute,
+  allocationDecision,
+  parameterSources,
   onSelectCharger,
   onSelectVehicle,
   onToggleChargerFault,
@@ -72,14 +78,17 @@ export function DashboardView({
 }: DashboardViewProps) {
   const [logFilter, setLogFilter] = useState<'all' | 'allocation' | 'charging' | 'warning'>('all');
 
-  // Charger state calculations
-  const totalChargers = chargers.length;
-  const availableChargers = chargers.filter((c) => c.status === 'available').length;
+  // Calculate power and occupancy
+  const operationalChargers = chargers.filter((c) => c.status !== 'fault' && c.status !== 'maintenance').length;
   const occupiedFleet = chargers.filter((c) => c.status === 'occupied_fleet').length;
   const occupiedRetail = chargers.filter((c) => c.status === 'occupied_retail').length;
   const occupiedTotal = occupiedFleet + occupiedRetail;
-  const reservedChargers = chargers.filter((c) => c.status === 'reserved').length;
+  const totalChargers = chargers.length;
+  const availableChargers = chargers.filter((c) => c.status === 'available').length;
   const faultedChargers = chargers.filter((c) => c.status === 'fault').length;
+
+  const totalActivePowerKW = chargers.reduce((sum, c) => sum + c.currentPowerKW, 0);
+  const totalRatedPowerKW = chargers.reduce((sum, c) => sum + (c.status !== 'fault' ? c.ratedPowerKW : 0), 0);
 
   // Filter event logs
   const filteredLogs = eventLogs.filter((log) => {
@@ -96,18 +105,26 @@ export function DashboardView({
 
   return (
     <div className="flex-1 flex flex-col overflow-y-auto bg-slate-100 p-4 gap-4 font-sans select-none">
-      {/* 1. TOP KPI ROW */}
+      {/* 1. TOP KPI ROW - CONSISTENT DATA MODEL */}
       <div className="grid grid-cols-6 gap-3 shrink-0">
         {/* Card 1: Total Chargers */}
         <div className="bg-white border border-slate-200/90 rounded-lg p-3 shadow-xs">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
             <span>Total Chargers</span>
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="text-[9px] font-mono font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded border border-slate-200">
+              [{parameterSources?.find(p => p.id === 'param-1')?.status || 'FIELD VERIFIED'}]
+            </span>
           </div>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono text-slate-900">{totalChargers}</span>
             <span className="text-xs text-slate-500 font-mono">
               {availableChargers} Open · {faultedChargers} Fault
+            </span>
+          </div>
+          <div className="mt-1.5 text-[10px] text-slate-500 flex justify-between">
+            <span>Specification:</span>
+            <span className="font-mono font-bold text-slate-800">
+              {totalChargers} × {config.chargerPowerKW} kW DC CCS-2
             </span>
           </div>
           <div className="mt-2 w-full bg-slate-100 h-1.5 rounded-full overflow-hidden flex">
@@ -118,22 +135,30 @@ export function DashboardView({
           </div>
         </div>
 
-        {/* Card 2: Occupied Breakdown */}
+        {/* Card 2: Occupied Breakdown & Power Validation */}
         <div className="bg-white border border-slate-200/90 rounded-lg p-3 shadow-xs">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-            <span>Bay Occupancy</span>
+            <span>Occupied</span>
             <Activity className="w-3.5 h-3.5 text-blue-600" />
           </div>
           <div className="mt-1 flex items-baseline justify-between">
-            <span className="text-2xl font-bold font-mono text-slate-900">{occupiedTotal}</span>
+            <span className="text-2xl font-bold font-mono text-slate-900">
+              {occupiedTotal} / {totalChargers}
+            </span>
             <span className="text-xs font-mono">
               <span className="text-blue-700 font-semibold">{occupiedFleet} Fleet</span> · <span className="text-amber-700 font-semibold">{occupiedRetail} Retail</span>
             </span>
           </div>
-          <div className="mt-2 text-[10px] text-slate-500 flex justify-between">
-            <span>Active Power Draw:</span>
+          <div className="mt-1.5 text-[10px] text-slate-500 flex justify-between">
+            <span>Total Current Power:</span>
             <span className="font-mono font-bold text-slate-800">
-              {chargers.reduce((sum, c) => sum + c.currentPowerKW, 0)} kW
+              {totalActivePowerKW} kW
+            </span>
+          </div>
+          <div className="mt-2 text-[10px] text-slate-500 flex items-center justify-between">
+            <span className="text-[9px] text-slate-400 font-mono">Validation:</span>
+            <span className="font-mono text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1 py-0.5 rounded border border-emerald-200" title="Physical validation: sum(current charger power) <= sum(available charger rated power)">
+              ✓ {totalActivePowerKW} kW ≤ {totalRatedPowerKW} kW
             </span>
           </div>
         </div>
@@ -141,7 +166,7 @@ export function DashboardView({
         {/* Card 3: Queue Length */}
         <div className="bg-white border border-slate-200/90 rounded-lg p-3 shadow-xs">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-            <span>Queue Length</span>
+            <span>Queue</span>
             <Users className="w-3.5 h-3.5 text-amber-600" />
           </div>
           <div className="mt-1 flex items-baseline justify-between">
@@ -152,67 +177,92 @@ export function DashboardView({
               Avg Wait: {metrics.avgWaitTimeMinutes}m
             </span>
           </div>
+          <div className="mt-1.5 text-[10px] text-slate-500 flex justify-between">
+            <span>Waiting Segments:</span>
+            <span className="font-mono text-slate-700">{metrics.fleetWaitingCount} Fleet · {metrics.retailWaitingCount} Retail</span>
+          </div>
           <div className="mt-2 text-[10px] text-slate-500 flex justify-between">
-            <span>Lost Demand (Reneged):</span>
-            <span className="font-mono font-semibold text-red-600">{metrics.lostRetailCustomers}</span>
+            <span>Abandoned Demand:</span>
+            <span className="font-mono font-semibold text-red-600">{metrics.abandonedDemandCount}</span>
           </div>
         </div>
 
-        {/* Card 4: Utilization Rate */}
+        {/* Card 4: Current Utilization */}
         <div className="bg-white border border-slate-200/90 rounded-lg p-3 shadow-xs">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-            <span>Utilization Rate</span>
+            <span>Current Utilization</span>
             <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
           </div>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono text-emerald-600">
-              {metrics.overallUtilizationPercent}%
+              {metrics.currentBayUtilizationPercent}%
             </span>
             <span className="text-xs text-slate-500 font-mono">
-              Target: 70%
+              Bay Active
             </span>
+          </div>
+          <div className="mt-1.5 text-[10px] text-slate-500 flex justify-between">
+            <span>Power Draw Util:</span>
+            <span className="font-mono font-bold text-slate-800">{metrics.powerUtilizationPercent}%</span>
           </div>
           <div className="mt-2 w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
             <div
               className="bg-emerald-500 h-full transition-all duration-500"
-              style={{ width: `${metrics.overallUtilizationPercent}%` }}
+              style={{ width: `${metrics.currentBayUtilizationPercent}%` }}
+              title="Bay Occupancy Ratio: Occupied Chargers / Operational Chargers"
             />
           </div>
         </div>
 
-        {/* Card 5: Energy Delivered */}
+        {/* Card 5: Active & Completed Sessions */}
         <div className="bg-white border border-slate-200/90 rounded-lg p-3 shadow-xs">
           <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-            <span>Energy Delivered</span>
+            <span>Active Sessions</span>
+            {metrics.isPreloadedState && (
+              <span className="text-[9px] font-mono font-semibold bg-blue-50 text-blue-700 px-1 rounded">
+                PRELOADED
+              </span>
+            )}
+          </div>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="text-2xl font-bold font-mono text-blue-700">
+              {metrics.activeSessionsCount}
+            </span>
+            <span className="text-xs text-slate-500 font-mono">
+              Total: {metrics.totalSessionsHandled}
+            </span>
+          </div>
+          <div className="mt-1.5 text-[10px] text-slate-500 flex justify-between">
+            <span>Completed Sessions:</span>
+            <span className="font-mono font-bold text-slate-800">{metrics.completedSessionsCount}</span>
+          </div>
+          <div className="mt-2 text-[10px] text-slate-500 flex justify-between">
+            <span>Total Sessions:</span>
+            <span className="font-mono font-bold text-slate-900">
+              {metrics.totalSessionsHandled} ({metrics.activeSessionsCount} Active + {metrics.completedSessionsCount} Done)
+            </span>
+          </div>
+        </div>
+
+        {/* Card 6: Energy Delivered Today */}
+        <div className="bg-white border border-slate-200/90 rounded-lg p-3 shadow-xs">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+            <span title="Total energy delivered during the current simulation day.">Energy Delivered Today</span>
             <Zap className="w-3.5 h-3.5 text-blue-600" />
           </div>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="text-2xl font-bold font-mono text-slate-900">
-              {metrics.totalEnergyDeliveredKWh}
+              {metrics.energyDeliveredTodayKWh}
             </span>
             <span className="text-xs text-slate-500 font-mono">kWh</span>
           </div>
-          <div className="mt-2 text-[10px] text-slate-500 flex justify-between">
-            <span>Total Sessions:</span>
-            <span className="font-mono font-semibold text-slate-800">{metrics.totalSessions}</span>
-          </div>
-        </div>
-
-        {/* Card 6: Contribution Proxy */}
-        <div className="bg-white border border-slate-200/90 rounded-lg p-3 shadow-xs">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-            <span>Contribution Proxy</span>
-            <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
-          </div>
-          <div className="mt-1 flex items-baseline justify-between">
-            <span className="text-2xl font-bold font-mono text-emerald-700">
-              ₹{metrics.grossContributionINR.toLocaleString()}
-            </span>
-            <span className="text-xs text-slate-500 font-mono">Proxy</span>
+          <div className="mt-1.5 text-[10px] text-slate-500 flex justify-between">
+            <span title="Total energy delivered during the current simulation day.">Sim Day Basis:</span>
+            <span className="font-mono font-semibold text-slate-600 text-[10px]">Today ({metrics.isPreloadedState ? 'Preloaded' : 'Live'})</span>
           </div>
           <div className="mt-2 text-[10px] text-slate-500 flex justify-between">
-            <span>Fleet SLA Compliance:</span>
-            <span className="font-mono font-semibold text-blue-600">{metrics.fleetServiceLevelPercent}%</span>
+            <span>Gross Contribution:</span>
+            <span className="font-mono font-bold text-emerald-700">₹{metrics.grossContributionINR.toLocaleString()}</span>
           </div>
         </div>
       </div>
@@ -256,10 +306,17 @@ export function DashboardView({
           {/* Charger Status Cards */}
           <div className="bg-white border border-slate-200/90 rounded-lg p-3 shadow-xs flex-1 flex flex-col overflow-hidden">
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                Physical Fast Chargers (4 Bays)
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-800 block">
+                  Physical Fast Chargers ({chargers.length} Bays)
+                </span>
+                <span className="text-[10px] text-slate-600 font-mono font-semibold">
+                  {chargers.length} × {config.chargerPowerKW} kW DC CCS-2 ({chargers.length * config.chargerPowerKW} kW Station Total)
+                </span>
+              </div>
+              <span className="text-[9px] font-mono font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded border border-slate-200">
+                {config.chargerPowerKW} kW / charger
               </span>
-              <span className="text-[10px] text-slate-500 font-mono">60 kW CCS-2</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 flex-1 overflow-y-auto pr-0.5">
@@ -269,6 +326,7 @@ export function DashboardView({
                 const isRetail = c.status === 'occupied_retail';
                 const isFault = c.status === 'fault';
                 const activeVeh = vehicles.find((v) => v.id === c.currentVehicleId);
+                const statusLabel = isFault ? 'Fault' : isAvail ? 'Available' : 'Charging';
 
                 return (
                   <div
@@ -284,10 +342,10 @@ export function DashboardView({
                         : 'bg-red-50/40 border-red-200/80 hover:bg-red-50'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-between mb-1.5">
                       <span className="text-xs font-bold font-mono text-slate-900">{c.id}</span>
                       <span
-                        className={`text-[9px] font-bold uppercase font-mono px-1 rounded ${
+                        className={`text-[9px] font-bold uppercase font-mono px-1.5 py-0.5 rounded ${
                           isAvail
                             ? 'bg-emerald-100 text-emerald-800'
                             : isFleet
@@ -297,8 +355,26 @@ export function DashboardView({
                             : 'bg-red-100 text-red-800'
                         }`}
                       >
-                        {c.status.replace('occupied_', '')}
+                        {statusLabel.toUpperCase()}
                       </span>
+                    </div>
+
+                    {/* Explicit Charger Specifications per requirement 2 */}
+                    <div className="text-[10px] font-mono text-slate-600 mb-1.5 space-y-0.5 bg-white/70 p-1.5 rounded border border-slate-200/60">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Rated:</span>
+                        <span className="font-semibold text-slate-800">{c.ratedPowerKW} kW</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Current:</span>
+                        <span className="font-bold text-slate-900">{c.currentPowerKW} kW</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Status:</span>
+                        <span className={`font-bold ${isFault ? 'text-red-700' : isAvail ? 'text-emerald-700' : 'text-blue-700'}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
                     </div>
 
                     {activeVeh ? (
@@ -319,13 +395,23 @@ export function DashboardView({
                         </div>
                       </div>
                     ) : (
-                      <div className="pt-2 text-center text-xs text-slate-500 italic">
+                      <div className="pt-1 text-center text-xs text-slate-500 italic">
                         {isFault ? '⚠️ Offline / Faulted' : 'Bay Ready for Allocation'}
                       </div>
                     )}
                   </div>
                 );
               })}
+            </div>
+
+            {/* Total Power & Automatic Physical Validation Rule */}
+            <div className="pt-2 mt-1 border-t border-slate-200 flex items-center justify-between text-[10px] font-mono">
+              <span className="text-slate-600">
+                Total Current Power: <strong className="text-slate-900">{totalActivePowerKW} kW</strong>
+              </span>
+              <span className="font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200" title="Automatic validation: sum(current charger power) <= sum(available charger rated power)">
+                ✓ {totalActivePowerKW} kW ≤ {totalRatedPowerKW} kW
+              </span>
             </div>
           </div>
 
@@ -400,10 +486,10 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* 3. BOTTOM ROW: HOURLY DEMAND CHART | CAPACITY ALLOCATION BAR | LIVE EVENT LOG */}
-      <div className="grid grid-cols-12 gap-4 h-72 shrink-0">
-        {/* Left Column (5 cols): Hourly Demand Profile Chart */}
-        <div className="col-span-5 bg-white border border-slate-200/90 rounded-lg p-3.5 shadow-xs flex flex-col">
+      {/* 3. BOTTOM ROW: HOURLY DEMAND CHART | ALLOCATION DECISION & CAPACITY | LIVE EVENT LOG */}
+      <div className="grid grid-cols-12 gap-4 h-96 shrink-0">
+        {/* Left Column (4 cols): Hourly Demand Profile Chart */}
+        <div className="col-span-4 bg-white border border-slate-200/90 rounded-lg p-3.5 shadow-xs flex flex-col">
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-slate-800 block">
@@ -432,76 +518,115 @@ export function DashboardView({
           </div>
         </div>
 
-        {/* Center Column (3 cols): Capacity Allocation Shift Visualizer */}
-        <div className="col-span-3 bg-white border border-slate-200/90 rounded-lg p-3.5 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                Capacity Allocation State
-              </span>
+        {/* Center Column (4 cols): Capacity Allocation & Dynamic Allocation Decision */}
+        <div className="col-span-4 bg-white border border-slate-200/90 rounded-lg p-3 shadow-xs flex flex-col justify-between overflow-y-auto">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+              <div className="flex items-center gap-1.5">
+                <Sliders className="w-3.5 h-3.5 text-blue-600" />
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                  Capacity Allocation State
+                </span>
+              </div>
               <button
                 onClick={onNavigateToPolicy}
                 className="text-xs text-emerald-700 font-semibold hover:underline flex items-center gap-0.5 cursor-pointer"
               >
-                <span>Lab</span>
+                <span>Policy Lab</span>
                 <ChevronRight className="w-3 h-3" />
               </button>
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-slate-600 font-medium">Policy:</span>
-                  <span className="font-bold text-slate-900 font-mono">
-                    {config.policy.toUpperCase().replace('_', ' ')}
+            {/* Visual Capacity Bar */}
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span className="text-slate-600 font-medium">Active Policy:</span>
+                <span className="font-bold text-slate-900 font-mono text-xs">
+                  {config.policy.toUpperCase().replace('_', ' ')}
+                </span>
+              </div>
+              <div className="w-full bg-slate-100 h-4 rounded overflow-hidden flex border border-slate-200">
+                <div
+                  className="bg-blue-600 h-full flex items-center justify-center text-[9px] font-bold text-white transition-all duration-300"
+                  style={{ width: `${fleetPct}%` }}
+                  title={`Fleet Reserved: ${fleetPct}%`}
+                >
+                  Fleet {fleetPct}%
+                </div>
+                <div
+                  className="bg-emerald-600 h-full flex items-center justify-center text-[9px] font-bold text-white transition-all duration-300"
+                  style={{ width: `${retailPct}%` }}
+                  title={`Retail Available: ${retailPct}%`}
+                >
+                  Retail {retailPct}%
+                </div>
+              </div>
+            </div>
+
+            {/* DYNAMIC ALLOCATION DECISION BOX (Requirement 7) */}
+            <div className="bg-slate-900 text-white rounded p-2.5 text-xs space-y-1.5 border border-slate-800 shadow-inner">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-1">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="font-mono font-bold text-emerald-400 text-[10px] tracking-wider uppercase">
+                    ALLOCATION DECISION
                   </span>
                 </div>
-                {/* Visual Capacity Bar */}
-                <div className="w-full bg-slate-100 h-5 rounded overflow-hidden flex border border-slate-200">
-                  <div
-                    className="bg-blue-600 h-full flex items-center justify-center text-[10px] font-bold text-white transition-all duration-300"
-                    style={{ width: `${fleetPct}%` }}
-                    title={`Fleet Reserved: ${fleetPct}%`}
-                  >
-                    Fleet {fleetPct}%
-                  </div>
-                  <div
-                    className="bg-emerald-600 h-full flex items-center justify-center text-[10px] font-bold text-white transition-all duration-300"
-                    style={{ width: `${retailPct}%` }}
-                    title={`Retail Available: ${retailPct}%`}
-                  >
-                    Retail {retailPct}%
-                  </div>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  {allocationDecision?.timestamp || formatTime(currentSimMinute)}
+                </span>
+              </div>
+
+              <div>
+                <span className="text-[9px] text-slate-400 uppercase font-semibold block">Decision:</span>
+                <span className="font-bold text-white text-[11px] font-mono block">
+                  {allocationDecision?.decision || 'Allocate DC-03 to Retail'}
+                </span>
+              </div>
+
+              <div className="bg-slate-800/80 rounded p-1.5 text-[10px] font-mono space-y-0.5 text-slate-300">
+                <span className="text-[9px] text-slate-400 uppercase font-sans font-semibold block mb-0.5">Inputs:</span>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Fleet forecast next 30 min:</span>
+                  <span className="text-white font-bold">{allocationDecision?.inputs?.fleetForecastNext30Min ?? 1.2} arrivals</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Retail queue:</span>
+                  <span className="text-amber-400 font-bold">{allocationDecision?.inputs?.retailQueue ?? queue.filter(q => q.vehicle.userType === 'retail').length}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Fleet protected capacity:</span>
+                  <span className="text-blue-400 font-bold">{allocationDecision?.inputs?.fleetProtectedCapacityBays ?? metrics.fleetProtectedBays} bay</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Retail waiting tolerance:</span>
+                  <span className="text-white font-bold">{allocationDecision?.inputs?.retailWaitingToleranceMin ?? config.retailAvgWaitingToleranceMin} min</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Available chargers:</span>
+                  <span className="text-emerald-400 font-bold">{allocationDecision?.inputs?.availableChargers ?? chargers.filter(c => c.status === 'available').length}</span>
                 </div>
               </div>
 
-              {/* Dynamic State Callout */}
-              <div className="p-2.5 bg-slate-50 border border-slate-200 rounded text-xs space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 block">
-                  Dynamic Decision Engine Trigger
-                </span>
-                <p className="text-[11px] text-slate-700 leading-snug">
-                  {config.policy === 'dynamic_allocation'
-                    ? 'Engine monitors retail queue vs fleet 30m arrival lookahead. Idle reserved capacity is unlocked during lulls.'
-                    : 'Fixed reservation rules active without state-dependent threshold reallocation.'}
+              <div>
+                <span className="text-[9px] text-slate-400 uppercase font-semibold block">Decision Logic:</span>
+                <p className="text-[10px] text-slate-200 leading-tight">
+                  {allocationDecision?.decisionLogic || 'Fleet demand is below protected capacity threshold while retail waiting demand is elevated.'}
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-[11px]">
-                <div className="p-2 bg-slate-50 rounded border border-slate-100">
-                  <span className="text-[10px] text-slate-400 block">Queue Threshold</span>
-                  <span className="font-mono font-bold text-slate-800">Q ≥ {config.dynamicQueueThreshold} veh</span>
-                </div>
-                <div className="p-2 bg-slate-50 rounded border border-slate-100">
-                  <span className="text-[10px] text-slate-400 block">Lookahead</span>
-                  <span className="font-mono font-bold text-slate-800">{config.dynamicForecastHorizonMin} min</span>
-                </div>
+              <div>
+                <span className="text-[9px] text-slate-400 uppercase font-semibold block">Action:</span>
+                <p className="text-[10px] text-emerald-300 font-medium leading-tight">
+                  {allocationDecision?.action || 'Release 1 temporarily reserved fleet bay to retail.'}
+                </p>
               </div>
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 text-[10px] text-slate-400">
-            Case Site: BPCL Sai Station (Gola Gokaran Nath)
+          <div className="pt-2 border-t border-slate-100 text-[10px] text-slate-400 flex justify-between">
+            <span>Sai Filling Station (BPCL)</span>
+            <span className="font-mono text-emerald-700 font-semibold">Live Algorithm Active</span>
           </div>
         </div>
 

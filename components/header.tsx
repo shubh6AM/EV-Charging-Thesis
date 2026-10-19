@@ -19,12 +19,15 @@ import {
   SlidersHorizontal 
 } from 'lucide-react';
 import { RESEARCH_METADATA } from '../lib/academic-data';
+import { DataMode } from '../lib/types';
 
 interface HeaderProps {
   currentSimMinute: number;
   day: number;
   isRunning: boolean;
   speedMultiplier: number;
+  dataMode?: DataMode;
+  onChangeDataMode?: (mode: DataMode) => void;
   onTogglePlay: () => void;
   onSetSpeed: (speed: number) => void;
   onReset: () => void;
@@ -42,6 +45,8 @@ export function Header({
   day,
   isRunning,
   speedMultiplier,
+  dataMode = 'SYNTHETIC DEMO',
+  onChangeDataMode,
   onTogglePlay,
   onSetSpeed,
   onReset,
@@ -56,6 +61,7 @@ export function Header({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
+  const [showDataModeMenu, setShowDataModeMenu] = useState(false);
 
   // Monitor browser fullscreen state
   useEffect(() => {
@@ -80,6 +86,20 @@ export function Header({
         });
       }
       setIsFullscreen(false);
+    }
+  };
+
+  const getDataModeBadgeStyle = (mode: DataMode) => {
+    switch (mode) {
+      case 'FIELD DATA':
+        return 'bg-emerald-100 text-emerald-900 border-emerald-300';
+      case 'FIELD + SIMULATION':
+        return 'bg-blue-100 text-blue-900 border-blue-300';
+      case 'RESEARCH EXPERIMENT':
+        return 'bg-purple-100 text-purple-900 border-purple-300';
+      case 'SYNTHETIC DEMO':
+      default:
+        return 'bg-amber-100/90 text-amber-900 border-amber-300';
     }
   };
 
@@ -110,6 +130,45 @@ export function Header({
               <span className="text-xs font-semibold text-slate-700">
                 Public Charging Capacity Allocation Simulator
               </span>
+              {/* Persistent Header Data Mode Badge (Requirement 4) */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowDataModeMenu(!showDataModeMenu)}
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-all hover:opacity-90 ${getDataModeBadgeStyle(dataMode)}`}
+                  title="Click to switch empirical data mode"
+                >
+                  <span>DATA MODE: {dataMode}</span>
+                  <ChevronDown className="w-2.5 h-2.5 opacity-70" />
+                </button>
+
+                {showDataModeMenu && (
+                  <div className="absolute left-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-lg shadow-xl py-1.5 z-50 text-xs">
+                    <div className="px-3 py-1 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400">
+                      Select Data Mode
+                    </div>
+                    {(['SYNTHETIC DEMO', 'FIELD DATA', 'FIELD + SIMULATION', 'RESEARCH EXPERIMENT'] as DataMode[]).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          onChangeDataMode?.(mode);
+                          setShowDataModeMenu(false);
+                        }}
+                        className={`w-full text-left px-3 py-1.5 flex items-center justify-between hover:bg-slate-50 cursor-pointer ${
+                          dataMode === mode ? 'font-bold text-slate-900 bg-slate-50' : 'text-slate-600'
+                        }`}
+                      >
+                        <span className="font-mono text-[10px]">{mode}</span>
+                        {dataMode === mode && <span className="text-emerald-600 text-xs font-bold">✓</span>}
+                      </button>
+                    ))}
+                    <div className="px-3 py-1.5 mt-1 border-t border-slate-100 text-[10px] text-slate-400 leading-tight">
+                      Synthetic values are strictly segregated from verified field observations.
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="flex items-center gap-2 text-[11px] text-slate-500">
               <span className="flex items-center gap-1 text-slate-600 font-medium">

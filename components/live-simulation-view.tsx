@@ -224,7 +224,7 @@ export function LiveSimulationView({
                         </div>
                         <div className="flex justify-between text-[10px] text-slate-500 pt-0.5">
                           <span>Output: {charger.currentPowerKW} kW</span>
-                          <span>Delivered: {charger.energyDeliveredKWh} kWh</span>
+                          <span>Delivered: {charger.energyDeliveredTodayKWh} kWh</span>
                         </div>
                       </div>
                     ) : (

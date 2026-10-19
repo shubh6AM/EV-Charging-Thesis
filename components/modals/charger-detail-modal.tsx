@@ -82,10 +82,10 @@ export function ChargerDetailModal({
 
             <div className="bg-slate-50 border border-slate-200/80 rounded p-3">
               <span className="text-[11px] font-semibold text-slate-500 uppercase block mb-1">
-                Energy Throughput
+                Energy Delivered Today
               </span>
               <span className="text-lg font-bold text-slate-900 font-mono">
-                {charger.energyDeliveredKWh} kWh
+                {charger.energyDeliveredTodayKWh} kWh
               </span>
             </div>
           </div>

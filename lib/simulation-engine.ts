@@ -13,7 +13,10 @@ import {
   SimulationMetrics, 
   OperationalAlert,
   UserType,
-  VehicleCategory
+  VehicleCategory,
+  AllocationDecision,
+  ExperimentPolicySummary,
+  AllocationPolicyType
 } from './types';
 
 // Spatial coordinates anchored to the Sai Filling Station top-down layout
@@ -55,9 +58,10 @@ export class SimulationState {
   public completedSessions: CompletedSession[];
   public hourlyMetrics: Map<number, HourlyMetric>;
 
-  // Dynamic policy state
+  // Dynamic policy state & detailed analytical decision object
   public releasedSlotsToRetail: number = 0;
   public lastDynamicReason: string = 'Nominal capacity allocation active';
+  public latestAllocationDecision: AllocationDecision;
   public dynamicDecisionHistory: { minute: number; text: string; delta: string }[] = [];
 
   // Vehicle sequence counters
@@ -80,12 +84,27 @@ export class SimulationState {
     this.completedSessions = [];
     this.hourlyMetrics = new Map();
 
+    this.latestAllocationDecision = {
+      timestamp: '06:00 AM',
+      minute: 360,
+      decision: 'Allocate DC-01 to Fleet, DC-02 to Retail (Opening State)',
+      inputs: {
+        fleetForecastNext30Min: 1.1,
+        retailQueue: 1,
+        fleetProtectedCapacityBays: 2,
+        retailWaitingToleranceMin: 18,
+        availableChargers: 2,
+      },
+      decisionLogic: 'Initial balanced allocation: 2 bays reserved for contractual fleet, 2 bays open for walk-in retail.',
+      action: 'Station opened with 2 active charging sessions (1 Fleet, 1 Retail) and 1 waiting retail vehicle.',
+    };
+
     this.initChargers();
     this.initHourlyMetrics();
     this.seedInitialTraffic();
   }
 
-  // Format minute of day (360 -> "06:00")
+  // Format minute of day (360 -> "06:00 AM")
   public formatTime(minuteOfDay?: number): string {
     const min = minuteOfDay !== undefined ? minuteOfDay : this.currentSimMinute;
     const normalized = Math.max(0, Math.min(1439, Math.floor(min)));
@@ -121,22 +140,18 @@ export class SimulationState {
       let reservedFor: UserType | undefined = undefined;
       if (this.config.policy === 'fleet_reserved' || this.config.policy === 'fixed_share') {
         const fleetBays = Math.round(count * (this.config.fleetReservationPercent / 100));
-        if (i < fleetBays) {
-          reservedFor = 'fleet';
-        } else {
-          reservedFor = 'retail';
-        }
+        reservedFor = i < fleetBays ? 'fleet' : 'retail';
       }
 
       this.chargers.push({
         id: `DC-0${i + 1}`,
         name: `Fast Charger #${i + 1}`,
         type: 'DC_FAST',
-        ratedPowerKW: this.config.chargerPowerKW,
+        ratedPowerKW: this.config.chargerPowerKW, // 60 kW per charger
         currentPowerKW: 0,
         status: 'available',
         reservedFor,
-        energyDeliveredKWh: 0,
+        energyDeliveredTodayKWh: 0,
         sessionCountTotal: 0,
         sessionCountFleet: 0,
         sessionCountRetail: 0,
@@ -169,13 +184,15 @@ export class SimulationState {
   }
 
   // Pre-seed a realistic active charging session so the demo starts lively
+  // Ensures complete consistency: 2 of 4 chargers occupied, active sessions = 2, completed = 0, queue = 1
   private seedInitialTraffic(): void {
     if (this.chargers.length >= 2) {
-      // Seed 1 active fleet vehicle on DC-01
+      // Seed 1 active fleet vehicle on DC-01 (draw: 58 kW <= 60 kW)
       const fleetVeh = this.createVehicle('fleet', this.currentSimMinute - 14);
       fleetVeh.currentSOC = 48;
       fleetVeh.targetSOC = 85;
       fleetVeh.state = 'charging';
+      fleetVeh.sessionState = 'CHARGING';
       fleetVeh.assignedChargerId = 'DC-01';
       fleetVeh.chargingStartedTime = this.currentSimMinute - 14;
       fleetVeh.x = this.chargers[0].x;
@@ -187,13 +204,15 @@ export class SimulationState {
       this.chargers[0].currentPowerKW = 58;
       this.chargers[0].sessionStartTime = fleetVeh.chargingStartedTime;
       this.chargers[0].estimatedCompletionTime = this.currentSimMinute + 12;
-      this.chargers[0].energyDeliveredKWh = 12.8;
+      this.chargers[0].energyDeliveredTodayKWh = 12.8;
+      this.chargers[0].cumulativeOccupiedMinutes = 14;
 
-      // Seed 1 active retail vehicle on DC-02
+      // Seed 1 active retail vehicle on DC-02 (draw: 54 kW <= 60 kW)
       const retailVeh = this.createVehicle('retail', this.currentSimMinute - 8);
       retailVeh.currentSOC = 52;
       retailVeh.targetSOC = 80;
       retailVeh.state = 'charging';
+      retailVeh.sessionState = 'CHARGING';
       retailVeh.assignedChargerId = 'DC-02';
       retailVeh.chargingStartedTime = this.currentSimMinute - 8;
       retailVeh.x = this.chargers[1].x;
@@ -205,11 +224,13 @@ export class SimulationState {
       this.chargers[1].currentPowerKW = 54;
       this.chargers[1].sessionStartTime = retailVeh.chargingStartedTime;
       this.chargers[1].estimatedCompletionTime = this.currentSimMinute + 16;
-      this.chargers[1].energyDeliveredKWh = 7.4;
+      this.chargers[1].energyDeliveredTodayKWh = 7.4;
+      this.chargers[1].cumulativeOccupiedMinutes = 8;
 
       // Seed 1 queued retail vehicle
       const queuedVeh = this.createVehicle('retail', this.currentSimMinute - 3);
       queuedVeh.state = 'queued';
+      queuedVeh.sessionState = 'WAITING';
       queuedVeh.x = STATION_COORDINATES.queueSlots[0].x;
       queuedVeh.y = STATION_COORDINATES.queueSlots[0].y;
       this.activeVehicles.push(queuedVeh);
@@ -224,14 +245,21 @@ export class SimulationState {
 
     this.addEventLog({
       type: 'allocation',
-      message: 'Simulation engine initialized at Sai Filling Station (Day 01, 06:00 AM)',
+      message: 'Simulation engine initialized at Sai Filling Station (Day 01, 06:00 AM) — Preloaded Opening State',
       severity: 'info',
     });
     this.addEventLog({
       type: 'charging_start',
       vehicleId: 'FLEET-100',
       chargerId: 'DC-01',
-      message: 'FLEET-100 (City Cabs e-Sedan) active session on DC-01 (SOC: 48%)',
+      message: 'FLEET-100 active on DC-01 (Rated: 60 kW | Current Draw: 58 kW | SOC: 48%)',
+      severity: 'info',
+    });
+    this.addEventLog({
+      type: 'charging_start',
+      vehicleId: 'RET-100',
+      chargerId: 'DC-02',
+      message: 'RET-100 active on DC-02 (Rated: 60 kW | Current Draw: 54 kW | SOC: 52%)',
       severity: 'info',
     });
   }
@@ -300,6 +328,7 @@ export class SimulationState {
       x: STATION_COORDINATES.entryRoad.x,
       y: STATION_COORDINATES.entryRoad.y,
       state: 'arriving',
+      sessionState: 'WAITING',
     };
   }
 
@@ -311,9 +340,13 @@ export class SimulationState {
     if (this.currentSimMinute > this.config.dayEndMinutes) {
       this.currentSimMinute = this.config.dayStartMinutes;
       this.day++;
+      // Reset daily energy delivered counter on day rollover
+      this.chargers.forEach(c => {
+        c.energyDeliveredTodayKWh = 0;
+      });
       this.addEventLog({
         type: 'allocation',
-        message: `Simulation day advanced to Day ${this.day < 10 ? '0' : ''}${this.day}`,
+        message: `Simulation day advanced to Day ${this.day < 10 ? '0' : ''}${this.day} (Daily energy counters reset)`,
         severity: 'info',
       });
     }
@@ -350,11 +383,15 @@ export class SimulationState {
       if (!vehicle) continue;
 
       charger.cumulativeOccupiedMinutes += 1;
-      // Energy transferred in 1 minute at effective power: (kW / 60)
-      const effectiveKW = Math.min(charger.ratedPowerKW, vehicle.maxChargingRateKW);
-      const kwhThisMinute = (effectiveKW / 60) * 0.94; // 94% AC-DC inverter efficiency
       
-      charger.energyDeliveredKWh = Number((charger.energyDeliveredKWh + kwhThisMinute).toFixed(2));
+      // Enforce power constraint: draw cannot exceed charger rated power or vehicle limit
+      const effectiveKW = Math.min(charger.ratedPowerKW, vehicle.maxChargingRateKW);
+      charger.currentPowerKW = effectiveKW;
+
+      // Energy transferred in 1 minute at effective power: (kW / 60) * efficiency
+      const kwhThisMinute = (effectiveKW / 60) * 0.94; // 94% AC-DC inverter efficiency
+      charger.energyDeliveredTodayKWh = Number((charger.energyDeliveredTodayKWh + kwhThisMinute).toFixed(2));
+      
       const socGain = (kwhThisMinute / vehicle.batteryCapacityKWh) * 100;
       vehicle.currentSOC = Math.min(vehicle.targetSOC, Number((vehicle.currentSOC + socGain).toFixed(1)));
 
@@ -397,7 +434,7 @@ export class SimulationState {
       charger.sessionCountRetail++;
     }
 
-    // Record completed session
+    // Record completed session with COMPLETED state
     const sessionRecord: CompletedSession = {
       sessionId: `SESS-${Date.now().toString().slice(-6)}-${this.completedSessions.length + 1}`,
       vehicleId: vehicle.id,
@@ -418,6 +455,7 @@ export class SimulationState {
       electricityCostINR: Number(costINR.toFixed(2)),
       grossMarginINR: Number(marginINR.toFixed(2)),
       isFieldData: false,
+      sessionState: 'COMPLETED',
     };
     this.completedSessions.unshift(sessionRecord);
 
@@ -430,6 +468,7 @@ export class SimulationState {
 
     // Vehicle transitions to departing
     vehicle.state = 'departing';
+    vehicle.sessionState = 'COMPLETED';
     vehicle.chargingFinishedTime = this.currentSimMinute;
     vehicle.targetX = STATION_COORDINATES.exitRoad.x;
     vehicle.targetY = STATION_COORDINATES.exitRoad.y;
@@ -495,6 +534,7 @@ export class SimulationState {
       this.boardCharger(assignedCharger, vehicle);
     } else {
       vehicle.state = 'queued';
+      vehicle.sessionState = 'WAITING';
       // Assign physical queue slot
       const queuePos = this.queue.length + 1;
       const slot = STATION_COORDINATES.queueSlots[Math.min(queuePos - 1, STATION_COORDINATES.queueSlots.length - 1)];
@@ -545,13 +585,12 @@ export class SimulationState {
 
     if (this.config.policy === 'dynamic_allocation') {
       // Dynamic allocation rules:
-      // If vehicle is fleet, can always take open charger
       if (vehicle.userType === 'fleet') return openChargers[0];
 
       // If vehicle is retail:
-      // Check if open charger is needed for imminent fleet arrival
       const fleetExpectedSoon = this.countFleetExpectedInNext(this.config.dynamicForecastHorizonMin);
-      const fleetReservedCount = Math.round(this.chargers.length * (this.config.fleetReservationPercent / 100));
+      const operationalCount = this.chargers.filter(c => c.status !== 'fault').length;
+      const fleetReservedCount = Math.round(operationalCount * (this.config.fleetReservationPercent / 100));
       const activeFleetCount = this.chargers.filter(c => c.status === 'occupied_fleet').length;
       const fleetBufferNeeded = Math.max(0, fleetReservedCount - activeFleetCount);
 
@@ -573,6 +612,7 @@ export class SimulationState {
   private boardCharger(charger: Charger, vehicle: Vehicle): void {
     charger.status = vehicle.userType === 'fleet' ? 'occupied_fleet' : 'occupied_retail';
     charger.currentVehicleId = vehicle.id;
+    // Ensure power does not exceed charger rated power (60 kW)
     charger.currentPowerKW = Math.min(charger.ratedPowerKW, vehicle.maxChargingRateKW);
     charger.sessionStartTime = this.currentSimMinute;
 
@@ -581,16 +621,57 @@ export class SimulationState {
     charger.estimatedCompletionTime = this.currentSimMinute + chargeMinutes;
 
     vehicle.state = 'charging';
+    vehicle.sessionState = 'CHARGING';
     vehicle.assignedChargerId = charger.id;
     vehicle.chargingStartedTime = this.currentSimMinute;
     vehicle.x = charger.x;
     vehicle.y = charger.y;
 
+    const fleetForecast = this.countFleetExpectedInNext(this.config.dynamicForecastHorizonMin);
+    const retailQueue = this.queue.filter(q => q.vehicle.userType === 'retail').length;
+    const operationalCount = this.chargers.filter(c => c.status !== 'fault').length;
+    const fleetProtected = Math.round(operationalCount * (this.config.fleetReservationPercent / 100));
+    const availableChargersCount = this.chargers.filter(c => c.status === 'available').length;
+
+    let decisionLogic = '';
+    let action = '';
+
+    if (vehicle.userType === 'retail') {
+      if (this.config.policy === 'dynamic_allocation') {
+        decisionLogic = 'Fleet demand is below protected capacity threshold while retail waiting demand is elevated.';
+        action = `Release 1 temporarily reserved fleet bay to retail. Assigned ${charger.id} to ${vehicle.id}.`;
+      } else if (this.config.policy === 'retail_priority') {
+        decisionLogic = 'First-come first-served priority applied; open bay allocated directly to retail.';
+        action = `Allocate ${charger.id} to Retail vehicle ${vehicle.id}.`;
+      } else {
+        decisionLogic = 'Bay within dedicated retail quota allocated to queued retail vehicle.';
+        action = `Allocate ${charger.id} to Retail vehicle ${vehicle.id}.`;
+      }
+    } else {
+      decisionLogic = 'Contractual fleet priority validated; bay assigned to maintain agreed SLA bounds.';
+      action = `Allocate ${charger.id} to Fleet vehicle ${vehicle.id} (${vehicle.fleetCompany || 'Commercial Fleet'}).`;
+    }
+
+    this.latestAllocationDecision = {
+      timestamp: this.formatTime(),
+      minute: this.currentSimMinute,
+      decision: `Allocate ${charger.id} to ${vehicle.userType === 'fleet' ? 'Fleet' : 'Retail'}`,
+      inputs: {
+        fleetForecastNext30Min: Number(fleetForecast.toFixed(1)),
+        retailQueue: retailQueue,
+        fleetProtectedCapacityBays: fleetProtected,
+        retailWaitingToleranceMin: this.config.retailAvgWaitingToleranceMin,
+        availableChargers: availableChargersCount,
+      },
+      decisionLogic,
+      action,
+    };
+
     this.addEventLog({
       type: 'charging_start',
       vehicleId: vehicle.id,
       chargerId: charger.id,
-      message: `${vehicle.id} docked on ${charger.id} (${charger.currentPowerKW} kW, est. ${chargeMinutes} min)`,
+      message: `${vehicle.id} docked on ${charger.id} (Rated: ${charger.ratedPowerKW} kW | Draw: ${charger.currentPowerKW} kW | Est: ${chargeMinutes}m)`,
       severity: 'info',
     });
   }
@@ -608,13 +689,14 @@ export class SimulationState {
         // Customer reneges from queue!
         item.status = 'abandoned';
         item.vehicle.state = 'abandoned';
+        item.vehicle.sessionState = 'ABANDONED';
         item.vehicle.targetX = STATION_COORDINATES.exitRoad.x;
         item.vehicle.targetY = STATION_COORDINATES.exitRoad.y;
 
         this.addEventLog({
           type: 'abandonment',
           vehicleId: item.vehicle.id,
-          message: `LOST DEMAND: ${item.vehicle.id} (Retail) reneged after ${item.elapsedWaitMinutes} min wait (tolerance: ${item.vehicle.waitingToleranceMin} min)`,
+          message: `LOST DEMAND: ${item.vehicle.id} (Retail) reneged after ${item.elapsedWaitMinutes}m wait (tolerance: ${item.vehicle.waitingToleranceMin}m)`,
           severity: 'warning',
         });
       } else {
@@ -635,56 +717,89 @@ export class SimulationState {
   // Core Capacity Allocation Engine & Policy Execution
   private executeAllocationPolicy(): void {
     const availableChargers = this.chargers.filter(c => c.status === 'available');
-    if (availableChargers.length === 0 || this.queue.length === 0) return;
+    const operationalCount = this.chargers.filter(c => c.status !== 'fault').length;
+    const retailQueueCount = this.queue.filter(q => q.vehicle.userType === 'retail').length;
+    const fleetQueueCount = this.queue.filter(q => q.vehicle.userType === 'fleet').length;
+    const expectedFleetArrivals = this.countFleetExpectedInNext(this.config.dynamicForecastHorizonMin);
+    const fleetReservedQuota = Math.round(operationalCount * (this.config.fleetReservationPercent / 100));
+    const activeFleetCount = this.chargers.filter(c => c.status === 'occupied_fleet').length;
+    const idleReservedFleetSlots = Math.max(0, fleetReservedQuota - activeFleetCount);
 
     if (this.config.policy === 'dynamic_allocation') {
-      const retailQueueCount = this.queue.filter(q => q.vehicle.userType === 'retail').length;
-      const expectedFleetArrivals = this.countFleetExpectedInNext(this.config.dynamicForecastHorizonMin);
-      const fleetReservedCount = Math.round(this.chargers.length * (this.config.fleetReservationPercent / 100));
-      const activeFleetCount = this.chargers.filter(c => c.status === 'occupied_fleet').length;
-      const idleReservedFleetSlots = Math.max(0, fleetReservedCount - activeFleetCount);
-
       // Dynamic Rule 1: Release reserved fleet capacity if retail queue is backed up and fleet demand is low
       if (idleReservedFleetSlots > 0 && expectedFleetArrivals === 0 && retailQueueCount >= this.config.dynamicQueueThreshold) {
         const slotsToRelease = Math.min(idleReservedFleetSlots, retailQueueCount, availableChargers.length);
         this.releasedSlotsToRetail = slotsToRelease;
         
-        const reason = `Dynamic release: ${slotsToRelease} reserved fleet bay(s) temporarily unlocked for retail queue (Queue=${retailQueueCount}, no fleet arrival projected in next ${this.config.dynamicForecastHorizonMin}m)`;
-        if (this.lastDynamicReason !== reason) {
-          this.lastDynamicReason = reason;
+        const decisionReason = `Dynamic release: ${slotsToRelease} reserved fleet bay(s) temporarily unlocked for retail queue (Retail Queue=${retailQueueCount}, no fleet arrival projected in next ${this.config.dynamicForecastHorizonMin}m)`;
+        
+        this.latestAllocationDecision = {
+          timestamp: this.formatTime(),
+          minute: this.currentSimMinute,
+          decision: `Release ${slotsToRelease} Reserved Fleet Bay(s) to Walk-in Retail`,
+          inputs: {
+            fleetForecastNext30Min: Number(expectedFleetArrivals.toFixed(1)),
+            retailQueue: retailQueueCount,
+            fleetProtectedCapacityBays: fleetReservedQuota,
+            retailWaitingToleranceMin: this.config.retailAvgWaitingToleranceMin,
+            availableChargers: availableChargers.length,
+          },
+          decisionLogic: 'Fleet forecast demand is zero in lookahead window while retail queue exceeds threshold and protected quota has idle capacity.',
+          action: `Temporarily unlocked ${slotsToRelease} fleet bay(s) for immediate walk-in retail allocation to mitigate reneging risk.`,
+        };
+
+        if (this.lastDynamicReason !== decisionReason) {
+          this.lastDynamicReason = decisionReason;
           this.dynamicDecisionHistory.unshift({
             minute: this.currentSimMinute,
-            text: reason,
+            text: decisionReason,
             delta: `Fleet: ${this.config.fleetReservationPercent}% → ${this.config.fleetReservationPercent - 25}% | Retail: +25%`,
           });
           this.addEventLog({
             type: 'policy_shift',
-            message: reason,
+            message: decisionReason,
             severity: 'info',
           });
         }
       } else if (expectedFleetArrivals > 0 && availableChargers.length <= expectedFleetArrivals) {
         // Dynamic Rule 2: Reclaim capacity for approaching contracted fleet
         this.releasedSlotsToRetail = 0;
-        const reason = `Dynamic reclaim: ${expectedFleetArrivals} slot(s) guarded for impending contracted fleet arrival (Horizon: ${this.config.dynamicForecastHorizonMin}m)`;
-        if (this.lastDynamicReason !== reason) {
-          this.lastDynamicReason = reason;
+        const decisionReason = `Dynamic reclaim: ${expectedFleetArrivals} slot(s) guarded for impending contracted fleet arrival (Horizon: ${this.config.dynamicForecastHorizonMin}m)`;
+        
+        this.latestAllocationDecision = {
+          timestamp: this.formatTime(),
+          minute: this.currentSimMinute,
+          decision: `Guarding ${expectedFleetArrivals} Bay(s) for Impending Fleet Arrival`,
+          inputs: {
+            fleetForecastNext30Min: Number(expectedFleetArrivals.toFixed(1)),
+            retailQueue: retailQueueCount,
+            fleetProtectedCapacityBays: fleetReservedQuota,
+            retailWaitingToleranceMin: this.config.retailAvgWaitingToleranceMin,
+            availableChargers: availableChargers.length,
+          },
+          decisionLogic: 'Approaching contracted fleet arrival detected within lookahead horizon. Reclaiming protected quota to avert SLA penalty.',
+          action: 'Reserved open bays for incoming fleet vehicles.',
+        };
+
+        if (this.lastDynamicReason !== decisionReason) {
+          this.lastDynamicReason = decisionReason;
           this.dynamicDecisionHistory.unshift({
             minute: this.currentSimMinute,
-            text: reason,
+            text: decisionReason,
             delta: `Fleet: Reclaimed guaranteed reserve`,
           });
           this.addEventLog({
             type: 'policy_shift',
-            message: reason,
+            message: decisionReason,
             severity: 'info',
           });
         }
       }
     }
 
+    if (availableChargers.length === 0 || this.queue.length === 0) return;
+
     // Prioritize dispatch from queue based on policy
-    // Order queue candidates
     let candidateIndex = -1;
 
     for (let i = 0; i < this.queue.length; i++) {
@@ -706,28 +821,27 @@ export class SimulationState {
   }
 
   private countFleetExpectedInNext(minutes: number): number {
-    // Stochastic expectation based on current arrival rate
     const hour = Math.floor(this.currentSimMinute / 60);
     const multiplier = (hour >= 7 && hour <= 9) ? this.config.morningPeakMultiplier : 
                        (hour >= 17 && hour <= 20) ? this.config.eveningPeakMultiplier : 1.0;
     const ratePerMin = (this.config.fleetArrivalRatePerHour * multiplier) / 60;
     const expected = ratePerMin * minutes;
-    return Math.round(expected);
+    return Number(expected.toFixed(1));
   }
 
   private updateHourlyMetrics(currentHour: number): void {
     const metric = this.hourlyMetrics.get(currentHour);
     if (!metric) return;
 
-    const totalActivePower = this.chargers.reduce((sum, c) => sum + (c.status.includes('occupied') ? c.ratedPowerKW : 0), 0);
-    const totalRatedPower = this.chargers.reduce((sum, c) => sum + c.ratedPowerKW, 0);
-    const instantUtil = totalRatedPower > 0 ? (totalActivePower / totalRatedPower) * 100 : 0;
+    const operationalCount = this.chargers.filter(c => c.status !== 'fault').length;
+    const occupiedCount = this.chargers.filter(c => c.status.includes('occupied')).length;
+    const instantUtil = operationalCount > 0 ? (occupiedCount / operationalCount) * 100 : 0;
 
     metric.utilizationPercent = Number(((metric.utilizationPercent * 59 + instantUtil) / 60).toFixed(1));
     metric.queueLength = this.queue.length;
     metric.fleetAllocatedChargers = this.chargers.filter(c => c.status === 'occupied_fleet').length;
     metric.retailAllocatedChargers = this.chargers.filter(c => c.status === 'occupied_retail').length;
-    metric.energyDeliveredKWh = Number(this.chargers.reduce((sum, c) => sum + c.energyDeliveredKWh, 0).toFixed(1));
+    metric.energyDeliveredKWh = Number(this.chargers.reduce((sum, c) => sum + c.energyDeliveredTodayKWh, 0).toFixed(1));
 
     // Sessions completed in this hour
     const sessionsThisHour = this.completedSessions.filter(s => Math.floor(s.endTime / 60) === currentHour);
@@ -817,6 +931,7 @@ export class SimulationState {
         const vehicle = this.activeVehicles.find(v => v.id === charger.currentVehicleId);
         if (vehicle) {
           vehicle.state = 'queued';
+          vehicle.sessionState = 'WAITING';
           this.queue.unshift({
             queuePosition: 1,
             vehicle,
@@ -854,53 +969,130 @@ export class SimulationState {
     }
   }
 
-  // Compute overall KPI aggregates
+  // Compute completely consistent KPI aggregates from single source of truth
   public getMetrics(): SimulationMetrics {
-    const totalSessions = this.completedSessions.length;
-    const fleetSessions = this.completedSessions.filter(s => s.userType === 'fleet').length;
-    const retailSessions = this.completedSessions.filter(s => s.userType === 'retail').length;
+    const totalChargers = this.chargers.length;
+    const operationalChargers = this.chargers.filter(c => c.status !== 'fault' && c.status !== 'maintenance').length;
+    const occupiedChargers = this.chargers.filter(c => c.status.includes('occupied')).length;
+    const availableChargers = this.chargers.filter(c => c.status === 'available').length;
+    const faultedChargers = this.chargers.filter(c => c.status === 'fault').length;
 
-    const totalEnergy = this.chargers.reduce((sum, c) => sum + c.energyDeliveredKWh, 0);
-    const totalRevenue = this.completedSessions.reduce((sum, s) => sum + s.revenueINR, 0);
-    const totalCost = this.completedSessions.reduce((sum, s) => sum + s.electricityCostINR, 0);
-    const grossContrib = totalRevenue - totalCost;
+    // Active sessions: vehicles currently in CHARGING state
+    const activeSessionsCount = this.activeVehicles.filter(v => v.sessionState === 'CHARGING' || v.state === 'charging').length;
+    const completedSessionsCount = this.completedSessions.length;
+    const totalSessionsHandled = activeSessionsCount + completedSessionsCount;
 
-    const waitTimes = this.completedSessions.map(s => s.waitTimeMin);
-    const avgWait = waitTimes.length > 0 ? waitTimes.reduce((a, b) => a + b, 0) / waitTimes.length : 0;
-    const maxWait = waitTimes.length > 0 ? Math.max(...waitTimes) : 0;
+    // Power measurements
+    const activePowerDrawKW = this.chargers.reduce((sum, c) => sum + c.currentPowerKW, 0);
+    const totalRatedPowerKW = this.chargers.reduce((sum, c) => sum + (c.status !== 'fault' ? c.ratedPowerKW : 0), 0);
+    const powerUtilizationPercent = totalRatedPowerKW > 0 ? (activePowerDrawKW / totalRatedPowerKW) * 100 : 0;
 
-    // Fleet SLA: percentage of fleet vehicles served within 15 min wait
-    const fleetCompleted = this.completedSessions.filter(s => s.userType === 'fleet');
-    const fleetMeetingSLA = fleetCompleted.filter(s => s.waitTimeMin <= 15).length;
-    const fleetSLA = fleetCompleted.length > 0 ? (fleetMeetingSLA / fleetCompleted.length) * 100 : 100;
+    // Current Bay Utilization: explicitly (occupied / operational) * 100
+    const currentBayUtilizationPercent = operationalChargers > 0 
+      ? Number(((occupiedChargers / operationalChargers) * 100).toFixed(1))
+      : 0;
 
-    // Retail SLA: percentage of arrived retail vehicles that completed rather than abandoned
-    const lostRetail = this.eventLogs.filter(e => e.type === 'abandonment').length;
-    const totalRetailArrived = retailSessions + lostRetail;
-    const retailSLA = totalRetailArrived > 0 ? (retailSessions / totalRetailArrived) * 100 : 100;
-
-    // Average utilization across all operational minutes
-    const totalBayMinutes = this.chargers.length * Math.max(1, this.currentSimMinute - this.config.dayStartMinutes);
+    // Cumulative utilization across time
+    const totalBayMinutes = operationalChargers * Math.max(1, this.currentSimMinute - this.config.dayStartMinutes);
     const totalOccupiedMinutes = this.chargers.reduce((sum, c) => sum + c.cumulativeOccupiedMinutes, 0);
-    const overallUtil = totalBayMinutes > 0 ? Math.min(100, (totalOccupiedMinutes / totalBayMinutes) * 100) : 0;
+    const overallUtilizationPercent = totalBayMinutes > 0 
+      ? Number(Math.min(100, (totalOccupiedMinutes / totalBayMinutes) * 100).toFixed(1))
+      : currentBayUtilizationPercent;
+
+    // Energy delivered today (kWh)
+    const energyDeliveredTodayKWh = Number(this.chargers.reduce((sum, c) => sum + c.energyDeliveredTodayKWh, 0).toFixed(1));
+
+    // Queue metrics
+    const currentQueueLength = this.queue.length;
+    const fleetWaitingCount = this.queue.filter(q => q.vehicle.userType === 'fleet').length;
+    const retailWaitingCount = this.queue.filter(q => q.vehicle.userType === 'retail').length;
+    const abandonedDemandCount = this.eventLogs.filter(e => e.type === 'abandonment').length;
+
+    // Waiting times
+    const waitTimes = this.completedSessions.map(s => s.waitTimeMin);
+    if (this.queue.length > 0) {
+      this.queue.forEach(q => waitTimes.push(q.elapsedWaitMinutes));
+    }
+    const avgWaitTimeMinutes = waitTimes.length > 0 
+      ? Number((waitTimes.reduce((a, b) => a + b, 0) / waitTimes.length).toFixed(1))
+      : 0;
+    const maxWaitTimeMinutes = waitTimes.length > 0 ? Math.max(...waitTimes) : 0;
+
+    // 95th Percentile wait time
+    let percentile95WaitTimeMinutes = 0;
+    if (waitTimes.length > 0) {
+      const sorted = [...waitTimes].sort((a, b) => a - b);
+      const idx95 = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95));
+      percentile95WaitTimeMinutes = sorted[idx95];
+    }
+
+    // Service Level Agreements (SLA)
+    const fleetCompleted = this.completedSessions.filter(s => s.userType === 'fleet');
+    const fleetViolations = fleetCompleted.filter(s => s.waitTimeMin > 15).length;
+    const fleetServiceLevelPercent = fleetCompleted.length > 0
+      ? Number((((fleetCompleted.length - fleetViolations) / fleetCompleted.length) * 100).toFixed(1))
+      : 100;
+
+    const completedRetailSessions = this.completedSessions.filter(s => s.userType === 'retail').length;
+    const totalRetailDemanded = completedRetailSessions + abandonedDemandCount;
+    const retailServiceLevelPercent = totalRetailDemanded > 0
+      ? Number(((completedRetailSessions / totalRetailDemanded) * 100).toFixed(1))
+      : 100;
+
+    // Financial calculations
+    const totalRevenueINR = Math.round(this.completedSessions.reduce((sum, s) => sum + s.revenueINR, 0));
+    const totalEnergyCostINR = Math.round(this.completedSessions.reduce((sum, s) => sum + s.electricityCostINR, 0));
+    const grossContributionINR = totalRevenueINR - totalEnergyCostINR;
+
+    // Protected & released capacity
+    const fleetProtectedBays = Math.round(operationalChargers * (this.config.fleetReservationPercent / 100));
+    const retailAvailableBays = operationalChargers - fleetProtectedBays + this.releasedSlotsToRetail;
+
+    const fleetSessions = this.completedSessions.filter(s => s.userType === 'fleet').length +
+      this.activeVehicles.filter(v => v.userType === 'fleet' && (v.sessionState === 'CHARGING' || v.state === 'charging')).length;
+    const retailSessions = completedRetailSessions +
+      this.activeVehicles.filter(v => v.userType === 'retail' && (v.sessionState === 'CHARGING' || v.state === 'charging')).length;
+
+    const isPreloadedState = completedSessionsCount === 0 && activeSessionsCount > 0;
 
     return {
-      totalSessions,
+      totalChargers,
+      operationalChargers,
+      occupiedChargers,
+      availableChargers,
+      faultedChargers,
+      activeSessionsCount,
+      completedSessionsCount,
+      totalSessionsHandled,
+      totalSessions: totalSessionsHandled,
       fleetSessions,
       retailSessions,
-      overallUtilizationPercent: Number(overallUtil.toFixed(1)),
-      avgWaitTimeMinutes: Number(avgWait.toFixed(1)),
-      maxWaitTimeMinutes: maxWait,
-      fleetServiceLevelPercent: Number(fleetSLA.toFixed(1)),
-      retailServiceLevelPercent: Number(retailSLA.toFixed(1)),
-      totalEnergyDeliveredKWh: Number(totalEnergy.toFixed(1)),
-      lostRetailCustomers: lostRetail,
-      unservedFleetRequests: 0,
-      totalRevenueINR: Math.round(totalRevenue),
-      totalEnergyCostINR: Math.round(totalCost),
-      grossContributionINR: Math.round(grossContrib),
+      currentBayUtilizationPercent,
+      overallUtilizationPercent,
+      activePowerDrawKW,
+      totalRatedPowerKW,
+      powerUtilizationPercent: Number(powerUtilizationPercent.toFixed(1)),
+      energyDeliveredTodayKWh,
+      totalEnergyDeliveredKWh: energyDeliveredTodayKWh,
+      currentQueueLength,
+      fleetWaitingCount,
+      retailWaitingCount,
+      avgWaitTimeMinutes,
+      maxWaitTimeMinutes,
+      percentile95WaitTimeMinutes,
+      abandonedDemandCount,
+      lostRetailCustomers: abandonedDemandCount,
+      fleetServiceLevelPercent,
+      retailServiceLevelPercent,
+      fleetSLAViolations: fleetViolations,
+      totalRevenueINR,
+      totalEnergyCostINR,
+      grossContributionINR,
+      fleetProtectedBays,
+      retailAvailableBays,
       dynamicReleaseCount: this.dynamicDecisionHistory.length,
       dynamicReclaimCount: Math.floor(this.dynamicDecisionHistory.length / 2),
+      isPreloadedState,
     };
   }
 
@@ -919,7 +1111,7 @@ export class SimulationState {
     fixed: SimulationMetrics;
     dynamic: SimulationMetrics;
   } {
-    const policies: ('fleet_reserved' | 'retail_priority' | 'fixed_share' | 'dynamic_allocation')[] = [
+    const policies: AllocationPolicyType[] = [
       'fleet_reserved',
       'retail_priority',
       'fixed_share',
@@ -932,9 +1124,8 @@ export class SimulationState {
       const sim = new SimulationState({
         ...baseConfig,
         policy,
-        randomSeed: baseConfig.randomSeed, // identical seed for fair comparison
+        randomSeed: baseConfig.randomSeed,
       });
-      // Simulate 1 full operational day (18 hours = 1080 minutes)
       for (let m = 0; m < 1080; m++) {
         sim.stepMinute();
       }
@@ -947,5 +1138,87 @@ export class SimulationState {
       fixed: results['fixed_share'],
       dynamic: results['dynamic_allocation'],
     };
+  }
+
+  // Research Experiment Multi-Replication Runner (Stochastic Monte Carlo / Replication Suite)
+  public static runExperimentReplications(
+    replicationsCount: number,
+    baseConfig: SimulationConfig
+  ): ExperimentPolicySummary[] {
+    const policies: { id: AllocationPolicyType; name: string }[] = [
+      { id: 'fleet_reserved', name: 'Fleet Reserved' },
+      { id: 'retail_priority', name: 'Retail Priority' },
+      { id: 'fixed_share', name: 'Fixed Share (50/50)' },
+      { id: 'dynamic_allocation', name: 'Dynamic Allocation (Proposed)' },
+    ];
+
+    const summaries: ExperimentPolicySummary[] = [];
+
+    for (const p of policies) {
+      const utilList: number[] = [];
+      const energyList: number[] = [];
+      const avgWaitList: number[] = [];
+      const p95WaitList: number[] = [];
+      const fleetSLAList: number[] = [];
+      const retailSLAList: number[] = [];
+      const abandList: number[] = [];
+      const completedList: number[] = [];
+      const slaViolationsList: number[] = [];
+      const revList: number[] = [];
+      const contribList: number[] = [];
+
+      for (let rep = 0; rep < replicationsCount; rep++) {
+        const seed = baseConfig.randomSeed + rep * 1007;
+        const sim = new SimulationState({
+          ...baseConfig,
+          policy: p.id,
+          randomSeed: seed,
+        });
+
+        // Run 1 day (1080 minutes)
+        for (let m = 0; m < 1080; m++) {
+          sim.stepMinute();
+        }
+
+        const m = sim.getMetrics();
+        utilList.push(m.currentBayUtilizationPercent > 0 ? m.currentBayUtilizationPercent : m.overallUtilizationPercent);
+        energyList.push(m.energyDeliveredTodayKWh);
+        avgWaitList.push(m.avgWaitTimeMinutes);
+        p95WaitList.push(m.percentile95WaitTimeMinutes);
+        fleetSLAList.push(m.fleetServiceLevelPercent);
+        retailSLAList.push(m.retailServiceLevelPercent);
+        abandList.push(m.abandonedDemandCount);
+        completedList.push(m.completedSessionsCount);
+        slaViolationsList.push(m.fleetSLAViolations);
+        revList.push(m.totalRevenueINR);
+        contribList.push(m.grossContributionINR);
+      }
+
+      const mean = (arr: number[]) => arr.reduce((a, b) => a + b, 0) / arr.length;
+      const std = (arr: number[], m: number) => Math.sqrt(arr.reduce((acc, v) => acc + Math.pow(v - m, 2), 0) / arr.length);
+
+      const uMean = mean(utilList);
+      const uStd = std(utilList, uMean);
+
+      summaries.push({
+        policy: p.id,
+        policyName: p.name,
+        replications: replicationsCount,
+        utilizationMean: Number(uMean.toFixed(1)),
+        utilizationStd: Number(uStd.toFixed(1)),
+        energyDeliveredMean: Number(mean(energyList).toFixed(1)),
+        avgWaitTimeMean: Number(mean(avgWaitList).toFixed(1)),
+        percentile95WaitTimeMean: Number(mean(p95WaitList).toFixed(1)),
+        fleetSLAMean: Number(mean(fleetSLAList).toFixed(1)),
+        retailSLAMean: Number(mean(retailSLAList).toFixed(1)),
+        abandonmentRateMean: Number(mean(abandList).toFixed(1)),
+        completedSessionsMean: Math.round(mean(completedList)),
+        fleetSLAViolationsMean: Number(mean(slaViolationsList).toFixed(1)),
+        revenueProxyMean: Math.round(mean(revList)),
+        contributionProxyMean: Math.round(mean(contribList)),
+      });
+    }
+
+    return summaries;
   }
 }
